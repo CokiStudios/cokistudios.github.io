@@ -1,0 +1,35 @@
+# ==============================================================================
+# DrawNative v1.0.0 — Flexible Native Custom UI Library for Looping & Loop OS
+# Coki Studios — Zero Forced Templates (macOS Cocoa+ASM / Linux FB+Gamescope)
+# ==============================================================================
+
+fn dn_theme_palette(mode) {
+    if (mode == "light") {
+        return {
+            "bg": "#f5f7fb",
+            "surface": "#ffffff",
+            "text": "#0f172a",
+            "sub": "#475569",
+            "accent": "#0284c7",
+            "border": "#dbe3ef"
+        }
+    }
+    if (mode == "amber") {
+        return {
+            "bg": "#0e0b09",
+            "surface": "#1a1410",
+            "text": "#faf5ef",
+            "sub": "#a89888",
+            "accent": "#f59e0b",
+            "border": "#33261c"
+        }
+    }
+    return {
+        "bg": "#060911",
+        "surface": "#121b2f",
+        "text": "#f8fafc",
+        "sub": "#94a3b8",
+        "accent": "#00f5d4",
+        "border": "#1e2c48"
+    }
+}

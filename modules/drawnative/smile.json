@@ -1,0 +1,16 @@
+{
+  "name": "DrawNative",
+  "slug": "drawnative",
+  "version": "1.0.0",
+  "architecture": "3.1A",
+  "author": "Coki Studios",
+  "description": "Flexible 100% native custom UI drawing library for Looping and Loop OS (macOS Cocoa/CoreGraphics+ASM, Linux Framebuffer /dev/fb0 + Gamescope, Windows DX11). Zero forced templates.",
+  "entry_point": "drawnative.loop",
+  "hybrid": true,
+  "components": {
+    "cpp_header": "DrawNative.hpp",
+    "loop_module": "drawnative.loop"
+  },
+  "targets": ["loop_os", "macos", "linux", "windows"],
+  "license": "MIT"
+}

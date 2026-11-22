@@ -1,0 +1,40 @@
+# ==============================================================================
+# DrawNative Demo 2 — Daylight Telemetry & Weather (Crisp Light Mode Custom UI)
+# Proves two DrawNative apps can look 100% completely different!
+# ==============================================================================
+
+import DrawNative as dn
+
+dn.window("Daylight Pulse — DrawNative Light UI", 920, 580, "#f4f7fb")
+dn.gradient(0, 0, 920, 580, "#f8fbff", "#e8f0fb", true)
+dn.glow(780, 95, 220, "#38bdf8", 0.25)
+
+dn.navbar(56, "DAYLIGHT PULSE", "Modo Claro • DrawNative 1.0", "#ffffff", "#0284c7")
+
+# Hero Temperature & Condition Panel (Light Card)
+dn.rect(28, 80, 420, 210, "#ffffff", 20, "#d8e4f2", 1)
+dn.badge(50, 102, "BOGOTA • EN VIVO", "#e0f2fe", "#0369a1", 12)
+dn.text(50, 134, "14°C", 46, "#0f172a", "bold")
+dn.text(192, 146, "Llovizna ligera\nSensacion 13°C • Humedad 78%", 13, "#475569", "regular")
+dn.divider(50, 218, 376, "#e2e8f0")
+dn.button(50, 234, 148, 36, "Actualizar ahora", "#0284c7", "#ffffff", 10, "refresh_weather")
+dn.button(210, 234, 136, 36, "Cambiar ciudad", "#e2e8f0", "#0f172a", 10, "pick_city")
+
+# Right Weekly Forecast Bar Chart
+dn.rect(470, 80, 422, 210, "#ffffff", 20, "#d8e4f2", 1)
+dn.text(492, 100, "Temperatura semanal (°C)", 15, "#0f172a", "bold")
+dn.chart_bars(490, 132, 382, 140, "14,16,15,18,17,13,15", "#0284c7", "#f1f5f9", 12)
+
+# Bottom Metric Cards (3-column clean light grid)
+dn.card(28, 314, 276, 134, "Kernel ImprovedShine", "Estado: Optimo 1000Hz\nModo: Bajo consumo activo", "#ffffff", "#0284c7", 16, "#d8e4f2")
+dn.card(322, 314, 276, 134, "Calidad del Aire", "Indice AQI: 24 (Excelente)\nViento: 11 km/h NO", "#ffffff", "#10b981", 16, "#d8e4f2")
+dn.card(616, 314, 276, 134, "Bateria & Energia", "Carga estimada: 94%\nPerfil: Equilibrado", "#ffffff", "#6366f1", 16, "#d8e4f2")
+
+# Filter Chips Footer
+dn.chip(28, 474, "Hoy", true, "#0284c7", "tab_today")
+dn.chip(112, 474, "Por hora", false, "#0284c7", "tab_hourly")
+dn.chip(216, 474, "Radar", false, "#0284c7", "tab_radar")
+dn.progress(28, 526, 864, 10, 0.72, "#0284c7", "#cbd5e1", 5)
+
+dn.present()
+print "[DrawNative] Daylight Pulse Light UI ready."
