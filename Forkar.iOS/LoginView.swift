@@ -4,6 +4,7 @@ import AuthenticationServices
 struct LoginView: View {
     @EnvironmentObject var authManager: SupabaseManager
     @Environment(\.dismiss) var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     
     @State private var isRegistering = false
     @State private var email = ""
@@ -11,6 +12,7 @@ struct LoginView: View {
     @State private var name = ""
     @State private var company = ""
     @State private var errorMessage = ""
+    @State private var infoMessage = ""
     @State private var isLoading = false
     @State private var showPassword = false
     
@@ -80,8 +82,28 @@ struct LoginView: View {
                                 text: $company
                             )
                         } else {
-                            // OAuth Social Buttons (Google and GitHub)
+                            // OAuth Social Buttons (Sign in with Apple first per Apple Guideline 4.8, plus Google & GitHub)
                             VStack(spacing: 12) {
+                                Button(action: {
+                                    Task {
+                                        await handleOAuth(provider: "apple")
+                                    }
+                                }) {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "apple.logo")
+                                            .accessibilityHidden(true)
+                                        Text("Continuar con Apple")
+                                            .font(.system(size: 13, weight: .bold))
+                                    }
+                                    .foregroundColor(.black)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .background(Color.white)
+                                    .cornerRadius(12)
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                                .accessibilityLabel("Continuar con Apple")
+
                                 Button(action: {
                                     Task {
                                         await handleOAuth(provider: "google")
@@ -89,6 +111,7 @@ struct LoginView: View {
                                 }) {
                                     HStack(spacing: 10) {
                                         Image(systemName: "safari.fill")
+                                            .accessibilityHidden(true)
                                         Text("Continuar con Google")
                                             .font(.system(size: 13, weight: .bold))
                                     }
@@ -108,6 +131,7 @@ struct LoginView: View {
                                 }) {
                                     HStack(spacing: 10) {
                                         Image(systemName: "terminal.fill")
+                                            .accessibilityHidden(true)
                                         Text("Continuar con GitHub")
                                             .font(.system(size: 13, weight: .bold))
                                     }
@@ -150,11 +174,21 @@ struct LoginView: View {
                             HStack {
                                 Spacer()
                                 Button("¿Olvidaste tu contraseña?") {
-                                    // TODO: Password reset
+                                    Task {
+                                        await handlePasswordReset()
+                                    }
                                 }
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(ForkarTheme.accent)
                             }
+                        }
+
+                        if !infoMessage.isEmpty {
+                            Text(infoMessage)
+                                .font(.system(size: 12, weight: .semibold))
+                                .foregroundColor(.green)
+                                .multilineTextAlignment(.center)
+                                .padding(.top, 4)
                         }
                         
                         if !errorMessage.isEmpty {
@@ -197,15 +231,35 @@ struct LoginView: View {
                     
                     // Switch login / register
                     Button(action: {
-                        withAnimation {
+                        if reduceMotion {
                             isRegistering.toggle()
                             errorMessage = ""
+                            infoMessage = ""
+                        } else {
+                            withAnimation {
+                                isRegistering.toggle()
+                                errorMessage = ""
+                                infoMessage = ""
+                            }
                         }
                     }) {
                         Text(isRegistering ? "¿Ya tienes cuenta? Inicia sesión" : "¿No tienes cuenta? Regístrate gratis")
                             .font(.footnote)
                             .foregroundColor(ForkarTheme.accent)
                     }
+
+                    // Legal & Privacy Policy Links (Apple Guideline 5.1.1(i))
+                    HStack(spacing: 14) {
+                        Link("Política de Privacidad", destination: SupabaseManager.privacyPolicyURL)
+                            .accessibilityIdentifier("login_privacy_policy_link")
+                        Text("·")
+                            .foregroundColor(ForkarTheme.textMuted)
+                            .accessibilityHidden(true)
+                        Link("Términos de Uso", destination: SupabaseManager.termsOfUseURL)
+                            .accessibilityIdentifier("login_terms_link")
+                    }
+                    .font(.caption)
+                    .foregroundColor(ForkarTheme.textSub)
                     
                     Spacer()
                 }
@@ -259,6 +313,17 @@ struct LoginView: View {
             errorMessage = error.localizedDescription
         }
         isLoading = false
+    }
+
+    private func handlePasswordReset() async {
+        errorMessage = ""
+        infoMessage = ""
+        do {
+            try await authManager.resetPassword(email: email)
+            infoMessage = "Te enviamos un enlace de recuperación a tu correo."
+        } catch {
+            errorMessage = error.localizedDescription
+        }
     }
 }
 

@@ -1,0 +1,22 @@
+{
+  "build": "2.0 (2)",
+  "checked_on": "2026-11-28",
+  "enforce": false,
+  "checks": {
+    "demo_account": "todo",
+    "live_backend": "pass",
+    "review_notes": "todo",
+    "screenshots_match_build": "todo",
+    "account_deletion_device_test": "todo",
+    "privacy_labels_match_runtime": "pass",
+    "iap_reachable_by_reviewer": "n/a"
+  },
+  "notes": {
+    "demo_account": "Provide active CS ID / Forkar test credentials in App Store Connect Review Notes before submission.",
+    "live_backend": "Supabase backend (cmkumxprmmhuinxfppxl.supabase.co) and cokistudios.com privacy/moderation endpoints are live.",
+    "review_notes": "Include tap path to Eco Hub QR/NFC, CSMS chats, UGC report/block, and Mi Perfil -> Eliminar Cuenta Permanentemente.",
+    "account_deletion_device_test": "Test deleteAccount() flow on physical iPhone 17 before submitting to App Store Connect.",
+    "privacy_labels_match_runtime": "Matches PrivacyInfo.xcprivacy (Email, Name, UserID, OtherUserContent for App Functionality; NSPrivacyTracking = false).",
+    "iap_reachable_by_reviewer": "No in-app purchases or paid digital subscriptions in Forkar."
+  }
+}

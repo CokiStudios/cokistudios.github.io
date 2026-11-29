@@ -629,6 +629,7 @@ import CoreImage.CIFilterBuiltins
 // MARK: - Native Static QR Code Generator Sheet
 struct MyEcoQRCodeSheet: View {
     @Environment(\.presentationMode) var presentationMode
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let userId: String
     let userName: String
     let points: Int
@@ -711,12 +712,20 @@ struct MyEcoQRCodeSheet: View {
                 // Botón de Copiar UUID
                 Button(action: {
                     copyToClipboard(userId)
-                    withAnimation {
+                    if reduceMotion {
                         copiedToClipboard = true
+                    } else {
+                        withAnimation {
+                            copiedToClipboard = true
+                        }
                     }
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2) {
-                        withAnimation {
+                        if reduceMotion {
                             copiedToClipboard = false
+                        } else {
+                            withAnimation {
+                                copiedToClipboard = false
+                            }
                         }
                     }
                 }) {

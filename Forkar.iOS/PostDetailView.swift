@@ -4,6 +4,7 @@ struct PostDetailView: View {
     let post: Post
     
     @EnvironmentObject var authManager: SupabaseManager
+    @Environment(\.dismiss) private var dismiss
     
     @State private var comments: [Comment] = []
     @State private var newCommentText = ""
@@ -284,17 +285,34 @@ struct PostDetailView: View {
                     .background(ForkarTheme.bg.opacity(0.85))
                 }
             }
-            .confirmationDialog("Reportar Publicación", isPresented: $showReportPostDialog, titleVisibility: .visible) {
+            .confirmationDialog("Reportar o Bloquear", isPresented: $showReportPostDialog, titleVisibility: .visible) {
                 Button("Spam / Publicidad") { reportPost(reason: "spam") }
                 Button("Acoso / Agresión") { reportPost(reason: "harassment") }
                 Button("Contenido inapropiado") { reportPost(reason: "inappropriate") }
+                if post.user_id != authManager.currentUser?.id {
+                    Button("Bloquear a este usuario", role: .destructive) {
+                        let authorId = post.user_id
+                        Task {
+                            await authManager.blockUser(targetUserId: authorId, reason: "post_author_block")
+                            dismiss()
+                        }
+                    }
+                }
                 Button("Otro motivo") { reportPost(reason: "other") }
                 Button("Cancelar", role: .cancel) { }
             }
-            .confirmationDialog("Reportar Comentario", isPresented: $showReportCommentDialog, titleVisibility: .visible) {
+            .confirmationDialog("Reportar o Bloquear Comentario", isPresented: $showReportCommentDialog, titleVisibility: .visible) {
                 Button("Spam / Publicidad") { reportComment(reason: "spam") }
                 Button("Acoso / Agresión") { reportComment(reason: "harassment") }
                 Button("Contenido inapropiado") { reportComment(reason: "inappropriate") }
+                if let commentAuthorId = selectedCommentToReport?.user_id, commentAuthorId != authManager.currentUser?.id {
+                    Button("Bloquear a este usuario", role: .destructive) {
+                        Task {
+                            await authManager.blockUser(targetUserId: commentAuthorId, reason: "comment_author_block")
+                            comments.removeAll { $0.user_id == commentAuthorId }
+                        }
+                    }
+                }
                 Button("Otro motivo") { reportComment(reason: "other") }
                 Button("Cancelar", role: .cancel) { }
             }

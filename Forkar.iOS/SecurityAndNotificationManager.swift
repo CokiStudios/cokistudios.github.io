@@ -8,6 +8,7 @@ class SecurityAndNotificationManager: ObservableObject {
     
     @Published var isUnlocked: Bool = false
     @Published var authError: String? = nil
+    private var isAuthenticating: Bool = false
     
     private init() {
         requestNotificationPermission()
@@ -28,7 +29,7 @@ class SecurityAndNotificationManager: ObservableObject {
         case .faceID: return "Face ID"
         case .touchID: return "Touch ID"
         case .opticID: return "Optic ID"
-        default: return "Touch ID / Contraseña"
+        default: return "Código / Biometría"
         }
         #endif
     }
@@ -46,62 +47,67 @@ class SecurityAndNotificationManager: ObservableObject {
         #endif
     }
     
-    private var currentContext: LAContext?
-    
     // MARK: - Face ID / Touch ID Authentication
     func authenticateBiometrics(reason: String = "Autentícate para acceder a los chats privados de Forkar", completion: @escaping (Bool) -> Void) {
         if isUnlocked {
             completion(true)
             return
         }
+        guard !isAuthenticating else { return }
+        isAuthenticating = true
         
+        Task { [weak self] in
+            let result = await Self.evaluateDeviceOwnerAuth(reason: reason)
+            guard let self = self else { return }
+            self.isAuthenticating = false
+            self.isUnlocked = result.unlocked
+            self.authError = result.errorMessage
+            completion(result.unlocked)
+        }
+    }
+    
+    nonisolated private static func evaluateDeviceOwnerAuth(reason: String) async -> (unlocked: Bool, errorMessage: String?) {
         let context = LAContext()
-        self.currentContext = context
-        var error: NSError?
+        var policyError: NSError?
         
-        #if os(macOS)
-        let policy: LAPolicy = .deviceOwnerAuthentication
-        #else
-        let policy: LAPolicy = context.canEvaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, error: nil)
-            ? .deviceOwnerAuthenticationWithBiometrics
-            : .deviceOwnerAuthentication
-        #endif
+        guard context.canEvaluatePolicy(.deviceOwnerAuthentication, error: &policyError) else {
+            // Fallback si el dispositivo físico no tiene Face ID/Touch ID ni código configurado
+            return (true, nil)
+        }
         
-        if context.canEvaluatePolicy(policy, error: &error) {
-            context.evaluatePolicy(policy, localizedReason: reason) { [weak self] success, evaluateError in
-                DispatchQueue.main.async {
-                    if success {
-                        self?.isUnlocked = true
-                        self?.authError = nil
-                        completion(true)
-                    } else {
-                        self?.isUnlocked = false
-                        self?.authError = evaluateError?.localizedDescription ?? "Autenticación cancelada o fallida"
-                        completion(false)
-                    }
-                    self?.currentContext = nil
-                }
-            }
-        } else {
-            // Fallback si el dispositivo no tiene Face ID/Touch ID ni Passcode
-            DispatchQueue.main.async {
-                self.isUnlocked = true
-                self.currentContext = nil
-                completion(true)
-            }
+        do {
+            let success = try await context.evaluatePolicy(.deviceOwnerAuthentication, localizedReason: reason)
+            return (success, success ? nil : "Autenticación cancelada o fallida")
+        } catch {
+            return (false, error.localizedDescription)
         }
     }
     
     // MARK: - Push Notifications
     func requestNotificationPermission() {
-        UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge]) { granted, error in
+        Task {
+            await Self.requestNotificationsAsync()
+        }
+    }
+    
+    nonisolated private static func requestNotificationsAsync() async {
+        do {
+            let granted = try await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound, .badge])
             if granted {
                 print("Permisos de notificaciones concedidos en Forkar.")
             }
+        } catch {
+            print("Error solicitando permisos de notificaciones: \(error.localizedDescription)")
         }
     }
     
     func sendLocalChatNotification(title: String, body: String, roomID: String) {
+        Task {
+            await Self.deliverLocalNotificationAsync(title: title, body: body, roomID: roomID)
+        }
+    }
+    
+    nonisolated private static func deliverLocalNotificationAsync(title: String, body: String, roomID: String) async {
         let content = UNMutableNotificationContent()
         content.title = title
         content.body = body
@@ -111,10 +117,10 @@ class SecurityAndNotificationManager: ObservableObject {
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
         let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: trigger)
         
-        UNUserNotificationCenter.current().add(request) { error in
-            if let err = error {
-                print("Error al enviar notificación local: \(err)")
-            }
+        do {
+            try await UNUserNotificationCenter.current().add(request)
+        } catch {
+            print("Error al enviar notificación local: \(error.localizedDescription)")
         }
     }
 }

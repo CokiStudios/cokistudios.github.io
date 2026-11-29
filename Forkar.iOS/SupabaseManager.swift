@@ -1,9 +1,52 @@
 import Foundation
 internal import Combine
 import AuthenticationServices
+import Security
 #if canImport(UIKit)
 import UIKit
 #endif
+
+// MARK: - Keychain Secure Token Helper
+enum ForkarKeychainHelper {
+    private static let service = "com.cokistudios.Forkar.auth"
+
+    static func save(_ value: String, account: String) {
+        guard let data = value.data(using: .utf8) else { return }
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(query as CFDictionary)
+        var attributes = query
+        attributes[kSecValueData as String] = data
+        attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        SecItemAdd(attributes as CFDictionary, nil)
+    }
+
+    static func read(account: String) -> String? {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account,
+            kSecReturnData as String: true,
+            kSecMatchLimit as String: kSecMatchLimitOne
+        ]
+        var item: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &item)
+        guard status == errSecSuccess, let data = item as? Data else { return nil }
+        return String(data: data, encoding: .utf8)
+    }
+
+    static func delete(account: String) {
+        let query: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: service,
+            kSecAttrAccount as String: account
+        ]
+        SecItemDelete(query as CFDictionary)
+    }
+}
 
 // MARK: - Auth Response Structs
 struct SupabaseAuthResponse: Codable {
@@ -35,6 +78,10 @@ struct SupabaseUser: Codable, Identifiable {
         if let name = user_metadata?.name?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty {
             return name
         }
+        if let rawEmail = email?.lowercased(),
+           rawEmail.hasSuffix("@privaterelay.appleid.com") || rawEmail.hasSuffix("@private.icloud.com") {
+            return "Miembro CS"
+        }
         if let emailName = email?.components(separatedBy: "@").first, !emailName.isEmpty {
             return emailName.capitalized
         }
@@ -61,10 +108,21 @@ class SupabaseManager: ObservableObject {
     static let shared = SupabaseManager()
     static let appVersion = "2.0"
     static let buildNumber = "2"
+    static let privacyPolicyURL = URL(string: "https://cokistudios.com/privacy.html")!
+    static let termsOfUseURL = URL(string: "https://cokistudios.com/terms.html")!
+    static let accountDeletionWebURL = URL(string: "https://cokistudios.com/privacy.html#delete-account")!
+    static let moderationSupportURL = URL(string: "https://cokistudios.com/moderation.html")!
     
     let baseURL = "https://cmkumxprmmhuinxfppxl.supabase.co"
     let anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNta3VteHBybW1odWlueGZwcHhsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0OTkxNzEsImV4cCI6MjA5MzA3NTE3MX0.BNbSSxoObXMGpyin4-3udSM6ricoTO57Zaade5dTfxQ"
     
+    @Published var blockedUserIds: Set<UUID> = [] {
+        didSet {
+            let raw = blockedUserIds.map { $0.uuidString.lowercased() }
+            UserDefaults.standard.set(raw, forKey: "forkar_blocked_user_ids")
+        }
+    }
+
     @Published var currentUser: SupabaseUser? = nil {
         didSet {
             if let user = currentUser {
@@ -79,8 +137,10 @@ class SupabaseManager: ObservableObject {
     @Published var sessionToken: String? = nil {
         didSet {
             if let token = sessionToken {
-                UserDefaults.standard.set(token, forKey: "supabase_session_token")
+                ForkarKeychainHelper.save(token, account: "supabase_session_token")
+                UserDefaults.standard.removeObject(forKey: "supabase_session_token")
             } else {
+                ForkarKeychainHelper.delete(account: "supabase_session_token")
                 UserDefaults.standard.removeObject(forKey: "supabase_session_token")
             }
         }
@@ -101,8 +161,20 @@ class SupabaseManager: ObservableObject {
     }
     
     private init() {
-        // 1. Cargar sesión local guardada
-        self.sessionToken = UserDefaults.standard.string(forKey: "supabase_session_token")
+        // 0. Cargar lista de usuarios bloqueados (UGC Guideline 1.2)
+        if let savedBlocked = UserDefaults.standard.stringArray(forKey: "forkar_blocked_user_ids") {
+            self.blockedUserIds = Set(savedBlocked.compactMap { UUID(uuidString: $0) })
+        }
+
+        // 1. Cargar sesión desde Keychain (con migración transparente desde UserDefaults)
+        if let keychainToken = ForkarKeychainHelper.read(account: "supabase_session_token") {
+            self.sessionToken = keychainToken
+        } else if let legacyToken = UserDefaults.standard.string(forKey: "supabase_session_token") {
+            self.sessionToken = legacyToken
+            ForkarKeychainHelper.save(legacyToken, account: "supabase_session_token")
+            UserDefaults.standard.removeObject(forKey: "supabase_session_token")
+        }
+
         if let data = UserDefaults.standard.data(forKey: "supabase_current_user") {
             self.currentUser = try? JSONDecoder().decode(SupabaseUser.self, from: data)
         }
@@ -303,6 +375,17 @@ class SupabaseManager: ObservableObject {
         
         try await login(email: email, password: password)
     }
+
+    func resetPassword(email: String) async throws {
+        let cleanEmail = email.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !cleanEmail.isEmpty else {
+            throw NSError(domain: "SupabaseManager", code: 400, userInfo: [NSLocalizedDescriptionKey: "Ingresa tu correo electrónico para recuperar tu contraseña."])
+        }
+        let bodyData = try JSONSerialization.data(withJSONObject: ["email": cleanEmail])
+        let request = makeRequest(path: "/auth/v1/recover", method: "POST", body: bodyData)
+        let (data, response) = try await URLSession.shared.data(for: request)
+        try verifyResponse(data: data, response: response)
+    }
     
     func logout() {
         Task {
@@ -312,9 +395,72 @@ class SupabaseManager: ObservableObject {
         DispatchQueue.main.async {
             self.currentUser = nil
             self.sessionToken = nil
+            ForkarKeychainHelper.delete(account: "supabase_session_token")
             UserDefaults.standard.removeObject(forKey: "supabase_session_token")
             UserDefaults.standard.removeObject(forKey: "supabase_current_user")
         }
+    }
+
+    // MARK: - In-App Account & Data Deletion (Apple Guideline 5.1.1(v))
+    @MainActor
+    func deleteAccount() async throws {
+        guard let user = currentUser else {
+            throw NSError(domain: "SupabaseManager", code: 401, userInfo: [NSLocalizedDescriptionKey: "Inicia sesión para eliminar tu cuenta."])
+        }
+
+        let uid = user.id.uuidString.lowercased()
+
+        // 1. Eliminar registros de dispositivo vinculados para evitar auto-restauración
+        let allHashesReq = makeRequest(
+            path: "/rest/v1/user_device_hashes",
+            method: "DELETE",
+            queryItems: [URLQueryItem(name: "user_id", value: "eq.\(uid)")]
+        )
+        _ = try? await URLSession.shared.data(for: allHashesReq)
+        await unbindDeviceHash()
+
+        // 2. Eliminar datos generados por el usuario en tablas de Forkar, Eco Hub y CSMS
+        let userOwnedDeletions: [(path: String, field: String)] = [
+            ("/rest/v1/social_likes", "user_id"),
+            ("/rest/v1/social_follows", "follower_id"),
+            ("/rest/v1/social_follows", "following_id"),
+            ("/rest/v1/social_comments", "user_id"),
+            ("/rest/v1/social_posts", "user_id"),
+            ("/rest/v1/forkman_user_eco", "user_id"),
+            ("/rest/v1/chat_room_members", "user_id"),
+            ("/rest/v1/chat_messages", "user_id")
+        ]
+
+        for item in userOwnedDeletions {
+            let delReq = makeRequest(
+                path: item.path,
+                method: "DELETE",
+                queryItems: [URLQueryItem(name: item.field, value: "eq.\(uid)")]
+            )
+            _ = try? await URLSession.shared.data(for: delReq)
+        }
+
+        // 3. Invocar RPC de borrado de identidad en Supabase Auth si está habilitado en backend
+        if let emptyBody = try? JSONSerialization.data(withJSONObject: [:] as [String: Any]) {
+            let rpcReq = makeRequest(path: "/rest/v1/rpc/delete_user_account", method: "POST", body: emptyBody)
+            _ = try? await URLSession.shared.data(for: rpcReq)
+        }
+
+        // 4. Revocar sesión activa en Supabase Auth
+        let logoutReq = makeRequest(path: "/auth/v1/logout", method: "POST")
+        _ = try? await URLSession.shared.data(for: logoutReq)
+
+        // 5. Purgar credenciales seguras (Keychain), caché local y rotar el Device Hash
+        ForkarKeychainHelper.delete(account: "supabase_session_token")
+        let freshDeviceHash = UUID().uuidString.replacingOccurrences(of: "-", with: "") + UUID().uuidString.prefix(8)
+        UserDefaults.standard.set(String(freshDeviceHash), forKey: "forkar_device_hash")
+        UserDefaults.standard.removeObject(forKey: "supabase_session_token")
+        UserDefaults.standard.removeObject(forKey: "supabase_current_user")
+        UserDefaults.standard.removeObject(forKey: "forkar_eco_points")
+        UserDefaults.standard.removeObject(forKey: "forkar_co2_saved")
+
+        self.currentUser = nil
+        self.sessionToken = nil
     }
     
     // MARK: - Categories API
@@ -357,7 +503,9 @@ class SupabaseManager: ObservableObject {
             print("Posts Response JSON: \(jsonStr)")
         }
         
-        return try JSONDecoder().decode([Post].self, from: data)
+        let decoded = try JSONDecoder().decode([Post].self, from: data)
+        guard !blockedUserIds.isEmpty else { return decoded }
+        return decoded.filter { !blockedUserIds.contains($0.user_id) }
     }
     
     func createPost(title: String, content: String, categoryId: UUID, imageUrl: String? = nil, videoUrl: String? = nil) async throws -> Post {
@@ -423,7 +571,9 @@ class SupabaseManager: ObservableObject {
         let request = makeRequest(path: path, queryItems: queryItems)
         let (data, response) = try await URLSession.shared.data(for: request)
         try verifyResponse(data: data, response: response)
-        return try JSONDecoder().decode([Comment].self, from: data)
+        let decoded = try JSONDecoder().decode([Comment].self, from: data)
+        guard !blockedUserIds.isEmpty else { return decoded }
+        return decoded.filter { !blockedUserIds.contains($0.user_id) }
     }
     
     func createComment(postId: UUID, content: String) async throws -> Comment {
@@ -712,6 +862,29 @@ class SupabaseManager: ObservableObject {
         let (data, response) = try await URLSession.shared.data(for: request)
         try verifyResponse(data: data, response: response)
     }
+
+    @MainActor
+    func blockUser(targetUserId: UUID, reason: String = "abusive_user") async {
+        guard targetUserId != currentUser?.id else { return }
+        blockedUserIds.insert(targetUserId)
+
+        if let user = currentUser {
+            let reportBody: [String: Any] = [
+                "reporter_id": user.id.uuidString.lowercased(),
+                "reason": "user_block:\(reason)",
+                "details": "Blocked user \(targetUserId.uuidString.lowercased())"
+            ]
+            if let bodyData = try? JSONSerialization.data(withJSONObject: reportBody) {
+                let req = makeRequest(path: "/rest/v1/social_reports", method: "POST", body: bodyData)
+                _ = try? await URLSession.shared.data(for: req)
+            }
+        }
+    }
+
+    @MainActor
+    func unblockUser(targetUserId: UUID) {
+        blockedUserIds.remove(targetUserId)
+    }
     
     // MARK: - Chats API
     
@@ -838,7 +1011,7 @@ class SupabaseManager: ObservableObject {
             "room_id": newRoom.id.uuidString.lowercased(),
             "user_id": user.id.uuidString.lowercased(),
             "user_name": myName,
-            "user_avatar": myAvatar as Any
+            "user_avatar": myAvatar ?? NSNull()
         ]
         let memberBodyData = try JSONSerialization.data(withJSONObject: memberBody)
         let addMemberRequest = makeRequest(path: membersPath, method: "POST", body: memberBodyData)
@@ -1038,13 +1211,13 @@ class SupabaseManager: ObservableObject {
                 "room_id": newRoom.id.uuidString.lowercased(),
                 "user_id": user.id.uuidString.lowercased(),
                 "user_name": myName,
-                "user_avatar": myAvatar as Any
+                "user_avatar": myAvatar ?? NSNull()
             ],
             [
                 "room_id": newRoom.id.uuidString.lowercased(),
                 "user_id": targetUserId.uuidString.lowercased(),
                 "user_name": targetUserName,
-                "user_avatar": targetUserAvatar as Any
+                "user_avatar": targetUserAvatar ?? NSNull()
             ]
         ]
         let membersBodyData = try JSONSerialization.data(withJSONObject: membersBody)
@@ -1064,7 +1237,7 @@ class SupabaseManager: ObservableObject {
             "room_id": roomId.uuidString.lowercased(),
             "user_id": userId.uuidString.lowercased(),
             "user_name": userName,
-            "user_avatar": userAvatar as Any
+            "user_avatar": userAvatar ?? NSNull()
         ]
         let memberBodyData = try JSONSerialization.data(withJSONObject: memberBody)
         let request = makeRequest(path: membersPath, method: "POST", body: memberBodyData)

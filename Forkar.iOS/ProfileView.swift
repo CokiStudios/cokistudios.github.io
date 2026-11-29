@@ -10,6 +10,10 @@ struct ProfileView: View {
     @State private var showLogin = false
     @State private var showSetupWizard = false
     @State private var showLogoutConfirmation = false
+    @State private var showDeleteAccountConfirmation = false
+    @State private var isDeletingAccount = false
+    @State private var deleteAccountMessage: String? = nil
+    @State private var showDeleteResultAlert = false
     @State private var showMyQRCode = false
     @State private var showWatchPairing = false
     
@@ -170,6 +174,104 @@ struct ProfileView: View {
                                     }
                                 }
                             }
+
+                            // Privacidad, Soporte y Gestión de Cuenta (Apple Guidelines 5.1.1(i), 5.1.1(v), 1.2)
+                            VStack(alignment: .leading, spacing: 14) {
+                                Text("Privacidad, Soporte y Cuenta")
+                                    .font(.headline)
+                                    .foregroundColor(ForkarTheme.text)
+
+                                Link(destination: SupabaseManager.privacyPolicyURL) {
+                                    HStack {
+                                        Label("Política de Privacidad", systemImage: "hand.raised.fill")
+                                            .foregroundColor(ForkarTheme.text)
+                                        Spacer()
+                                        Image(systemName: "arrow.up.right.square")
+                                            .foregroundColor(ForkarTheme.textSub)
+                                            .accessibilityHidden(true)
+                                    }
+                                    .font(.subheadline)
+                                    .padding(.vertical, 6)
+                                }
+                                .accessibilityIdentifier("profile_privacy_policy_link")
+
+                                Divider().background(ForkarTheme.border)
+
+                                Link(destination: SupabaseManager.termsOfUseURL) {
+                                    HStack {
+                                        Label("Términos y Condiciones", systemImage: "doc.text.fill")
+                                            .foregroundColor(ForkarTheme.text)
+                                        Spacer()
+                                        Image(systemName: "arrow.up.right.square")
+                                            .foregroundColor(ForkarTheme.textSub)
+                                            .accessibilityHidden(true)
+                                    }
+                                    .font(.subheadline)
+                                    .padding(.vertical, 6)
+                                }
+                                .accessibilityIdentifier("profile_terms_link")
+
+                                Divider().background(ForkarTheme.border)
+
+                                Link(destination: SupabaseManager.moderationSupportURL) {
+                                    HStack {
+                                        Label("Centro de Seguridad y Soporte", systemImage: "checkmark.shield.fill")
+                                            .foregroundColor(ForkarTheme.text)
+                                        Spacer()
+                                        Image(systemName: "arrow.up.right.square")
+                                            .foregroundColor(ForkarTheme.textSub)
+                                            .accessibilityHidden(true)
+                                    }
+                                    .font(.subheadline)
+                                    .padding(.vertical, 6)
+                                }
+
+                                if !authManager.blockedUserIds.isEmpty {
+                                    Divider().background(ForkarTheme.border)
+                                    HStack {
+                                        Label("Usuarios bloqueados: \(authManager.blockedUserIds.count)", systemImage: "person.slash.fill")
+                                            .font(.subheadline)
+                                            .foregroundColor(ForkarTheme.textSub)
+                                        Spacer()
+                                        Button("Desbloquear todos") {
+                                            for blockedId in Array(authManager.blockedUserIds) {
+                                                authManager.unblockUser(targetUserId: blockedId)
+                                            }
+                                        }
+                                        .font(.caption.bold())
+                                        .foregroundColor(ForkarTheme.accent)
+                                    }
+                                    .padding(.vertical, 4)
+                                }
+
+                                Divider().background(ForkarTheme.border)
+
+                                Button(role: .destructive) {
+                                    showDeleteAccountConfirmation = true
+                                } label: {
+                                    HStack(spacing: 8) {
+                                        if isDeletingAccount {
+                                            ProgressView()
+                                                .tint(.red)
+                                        } else {
+                                            Image(systemName: "trash.fill")
+                                                .accessibilityHidden(true)
+                                        }
+                                        Text(isDeletingAccount ? "Eliminando cuenta..." : "Eliminar Cuenta Permanentemente")
+                                            .font(.subheadline.bold())
+                                        Spacer()
+                                    }
+                                    .foregroundColor(.red)
+                                    .padding(.vertical, 6)
+                                }
+                                .disabled(isDeletingAccount)
+                                .accessibilityLabel("Eliminar cuenta permanentemente")
+                                .accessibilityIdentifier("delete_account_button")
+                            }
+                            .padding(20)
+                            .frame(maxWidth: .infinity)
+                            .liquidGlass(cornerRadius: 20, glowColor: ForkarTheme.accent)
+                            .padding(.horizontal)
                         }
                         .padding(.vertical)
                     }
@@ -271,6 +373,16 @@ struct ProfileView: View {
                         }
                         .buttonStyle(PrimaryButtonStyle())
                         .padding(.horizontal, 32)
+
+                        HStack(spacing: 16) {
+                            Link("Política de Privacidad", destination: SupabaseManager.privacyPolicyURL)
+                            Text("·")
+                                .foregroundColor(ForkarTheme.textSub)
+                                .accessibilityHidden(true)
+                            Link("Términos de Uso", destination: SupabaseManager.termsOfUseURL)
+                        }
+                        .font(.footnote)
+                        .foregroundColor(ForkarTheme.accent)
                     }
                 }
             }
@@ -281,6 +393,21 @@ struct ProfileView: View {
                 }
             } message: {
                 Text("¿Estás seguro de que quieres salir de tu cuenta de Coki Studios?")
+            }
+            .alert("¿Eliminar Cuenta Permanentemente?", isPresented: $showDeleteAccountConfirmation) {
+                Button("Cancelar", role: .cancel) { }
+                Button("Eliminar Cuenta", role: .destructive) {
+                    Task {
+                        await performAccountDeletion()
+                    }
+                }
+            } message: {
+                Text("Esta acción es irreversible. Se eliminarán tus publicaciones, comentarios, impacto Eco, membresías de chat y sesiones vinculadas en Coki Studios.")
+            }
+            .alert("Estado de la Cuenta", isPresented: $showDeleteResultAlert) {
+                Button("Entendido", role: .cancel) { }
+            } message: {
+                Text(deleteAccountMessage ?? "")
             }
             .navigationTitle("Mi Perfil")
             #if os(iOS)
@@ -325,5 +452,21 @@ struct ProfileView: View {
             print("Error loading profile data: \(error)")
         }
         isLoading = false
+    }
+
+    private func performAccountDeletion() async {
+        isDeletingAccount = true
+        do {
+            try await authManager.deleteAccount()
+            userPosts = []
+            followersCount = 0
+            followingCount = 0
+            deleteAccountMessage = "Tu cuenta y tus datos asociados se han eliminado permanentemente."
+            showDeleteResultAlert = true
+        } catch {
+            deleteAccountMessage = "No se pudo completar la eliminación: \(error.localizedDescription)"
+            showDeleteResultAlert = true
+        }
+        isDeletingAccount = false
     }
 }

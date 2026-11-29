@@ -1,0 +1,27 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appIDs": [
+          "9CBRG74884.com.cokistudios.Forkar"
+        ],
+        "components": [
+          {
+            "/": "/forkar*",
+            "comment": "Forkar Universal Links"
+          },
+          {
+            "/": "/oauth*",
+            "comment": "CS ID & OAuth callbacks"
+          }
+        ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "9CBRG74884.com.cokistudios.Forkar"
+    ]
+  }
+}

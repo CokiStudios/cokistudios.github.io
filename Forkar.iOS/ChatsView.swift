@@ -9,7 +9,7 @@ struct ChatsView: View {
     @State private var newGroupName = ""
     @State private var isCreatingGroup = false
     @State private var showLogin = false
-    @StateObject private var securityManager = SecurityAndNotificationManager.shared
+    @ObservedObject private var securityManager = SecurityAndNotificationManager.shared
     
     private var isUnlocked: Bool {
         securityManager.isUnlocked

@@ -164,11 +164,13 @@ public enum TrafficCongestionLevel: String, Codable {
     }
 
     public var uiColor: UIColor {
+        let highContrast = UIAccessibility.isDarkerSystemColorsEnabled
+        let alpha: CGFloat = highContrast ? 1.0 : 0.95
         switch self {
-        case .unknown, .low: return UIColor(red: 56/255, green: 189/255, blue: 248/255, alpha: 0.95)
-        case .moderate: return UIColor(red: 245/255, green: 158/255, blue: 11/255, alpha: 0.95)
-        case .heavy: return UIColor(red: 244/255, green: 63/255, blue: 94/255, alpha: 0.95)
-        case .severe: return UIColor(red: 185/255, green: 28/255, blue: 28/255, alpha: 0.95)
+        case .unknown, .low: return UIColor(red: 56/255, green: 189/255, blue: 248/255, alpha: alpha)
+        case .moderate: return UIColor(red: 245/255, green: 158/255, blue: 11/255, alpha: alpha)
+        case .heavy: return UIColor(red: 244/255, green: 63/255, blue: 94/255, alpha: alpha)
+        case .severe: return UIColor(red: 185/255, green: 28/255, blue: 28/255, alpha: alpha)
         }
     }
 }

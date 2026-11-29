@@ -228,13 +228,18 @@ Utilizamos la información recopilada exclusivamente para:
 4. ALMACENAMIENTO Y SEGURIDAD
 Tus datos se almacenan en servidores seguros con cifrado de extremo a extremo y políticas de seguridad a nivel de fila (Row Level Security - RLS). La sesión en navegadores web se gestiona mediante cookies HTTP seguras o storage encriptado.
 
-5. DERECHOS DEL USUARIO Y ELIMINACION DE DATOS
-Tienes derecho a acceder, corregir o solicitar la eliminación total de tu cuenta de CSID y de todos los datos asociados en cualquier momento desde tu panel de control de CSID o escribiéndonos a nuestro correo de contacto.
+5. DERECHOS DEL USUARIO Y ELIMINACION DE CUENTA Y DATOS
+Tienes derecho a acceder, corregir o eliminar permanentemente tu cuenta de CSID / Forkar y todos los datos asociados en cualquier momento:
+- Desde la app Forkar: Abre "Mi Perfil" → "Privacidad, Soporte y Cuenta" → "Eliminar Cuenta Permanentemente". La eliminación purga de inmediato tus publicaciones, comentarios, membresías de salas CSMS, impacto Eco y sesiones vinculadas.
+- Desde la web: Inicia sesión en tu panel CSID (dashboard.html) o solicita el borrado total en privacy.html#delete-account / cokistudiosllc@gmail.com.
 
-6. CONTACTO
-Para cualquier duda o solicitud relacionada con tu privacidad y protección de datos:
+6. MODERACION DE CONTENIDO Y SEGURIDAD COMUNITARIA
+Forkar incluye filtrado automático de seguridad on-device/cloud, reporte de publicaciones/comentarios, bloqueo inmediato de usuarios abusivos y atención de reportes en menos de 24 horas.
+
+7. CONTACTO
+Para cualquier duda o solicitud relacionada con tu privacidad, moderación y protección de datos:
 Correo electrónico: cokistudiosllc@gmail.com
-Sitio web: https://cokistudios.github.io
+Sitio web: https://cokistudios.com
 </pre>
         </div>
     </div>
@@ -255,6 +260,10 @@ Sitio web: https://cokistudios.github.io
                 document.querySelectorAll('.tab-btn')[1].classList.add('active');
                 document.getElementById('privacy').classList.add('active');
             }
+        }
+
+        if (window.location.hash === '#privacy' || new URLSearchParams(window.location.search).get('tab') === 'privacy') {
+            showTab('privacy');
         }
 
 

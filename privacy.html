@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Política de Privacidad y Eliminación de Cuenta — Coki Studios</title>
+    <link rel="icon" type="image/svg+xml" href="assets/cs-logo.svg">
+    <link rel="alternate icon" type="image/png" sizes="192x192" href="assets/cs-icon-192.png">
+    <script src="coki-theme.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="assets/css/toolbar.css">
+    <link rel="stylesheet" href="assets/css/xtraps.css">
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+        :root {
+            --bg: #06090f;
+            --card: rgba(13, 17, 23, 0.85);
+            --border: rgba(255, 255, 255, 0.08);
+            --accent: #6366f1;
+            --text: #f1f5f9;
+            --text-sub: #94a3b8;
+            --pre-bg: rgba(0,0,0,0.3);
+        }
+        html.light-theme {
+            --bg: #f8fafc;
+            --card: rgba(255, 255, 255, 0.92);
+            --border: rgba(0, 0, 0, 0.08);
+            --accent: #4f46e5;
+            --text: #0f172a;
+            --text-sub: #475569;
+            --pre-bg: rgba(0,0,0,0.03);
+        }
+        body {
+            font-family: 'Outfit', sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            min-height: 100vh;
+            padding: 100px 24px 60px;
+            line-height: 1.7;
+        }
+        nav {
+            position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+            padding: 0 32px; background: rgba(6,9,15,0.85);
+            backdrop-filter: blur(20px); border-bottom: 1px solid var(--border);
+        }
+        html.light-theme nav { background: rgba(248, 250, 252, 0.85); }
+        .nav-inner {
+            max-width: 1000px; margin: 0 auto;
+            display: flex; align-items: center; justify-content: space-between; height: 68px;
+        }
+        .nav-brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text); font-weight: 700; }
+        .nav-logo { width: 36px; height: 36px; background: #000; border-radius: 10px; overflow: hidden; }
+        .nav-logo img { width: 100%; height: 100%; object-fit: cover; }
+        .legal-container {
+            max-width: 900px; margin: 0 auto;
+            background: var(--card); border: 1px solid var(--border);
+            border-radius: 28px; padding: 48px; backdrop-filter: blur(25px);
+        }
+        .legal-header { text-align: center; margin-bottom: 36px; padding-bottom: 24px; border-bottom: 1px solid var(--border); }
+        .legal-header h1 { font-size: 36px; font-weight: 900; margin-bottom: 10px; }
+        .legal-header p { color: var(--text-sub); font-size: 15px; }
+        section { margin-bottom: 28px; background: var(--pre-bg); padding: 24px; border-radius: 16px; border: 1px solid var(--border); }
+        section h2 { font-size: 19px; font-weight: 800; margin-bottom: 10px; color: var(--text); }
+        section p, section li { font-size: 15px; color: var(--text-sub); }
+        section ul { padding-left: 20px; margin-top: 8px; }
+        a { color: var(--accent); }
+        footer { text-align: center; margin-top: 48px; color: var(--text-sub); font-size: 13px; }
+    </style>
+</head>
+<body>
+    <nav>
+        <div class="nav-inner">
+            <a href="index.html" class="nav-brand">
+                <div class="nav-logo"><img src="assets/cs-logo.svg" alt="CS Logo"></div>
+                <span>Coki Studios</span>
+            </a>
+            <a href="terms.html" style="color:var(--text-sub);text-decoration:none;font-weight:600;font-size:14px;">Ver Términos de Uso →</a>
+        </div>
+    </nav>
+
+    <main class="legal-container">
+        <div class="legal-header">
+            <h1>Política de Privacidad</h1>
+            <p>Coki Studios LLC — CS ID, Forkar &amp; CSMS · Actualizado: Noviembre 2026</p>
+        </div>
+
+        <section>
+            <h2>1. Datos que recopilamos y finalidad</h2>
+            <p>Recopilamos únicamente los datos necesarios para operar tu cuenta CS ID, Forkar y mensajería CSMS, sin rastreo publicitario de terceros:</p>
+            <ul>
+                <li><strong>Identidad de cuenta:</strong> Correo electrónico (incluidos dominios de relevo privado como <code>privaterelay.appleid.com</code> y <code>private.icloud.com</code>), nombre para mostrar e identificador único de usuario.</li>
+                <li><strong>Contenido del usuario:</strong> Publicaciones, comentarios, puntos de sostenibilidad (Forkar Eco) y mensajes en salas CSMS (cifrados con AES-256-GCM en salas privadas).</li>
+                <li><strong>Permisos opcionales del dispositivo:</strong> Cámara y NFC (solo cuando escaneas códigos QR o etiquetas Eco) y Face ID / Touch ID (validación local en dispositivo para desbloquear chats privados).</li>
+            </ul>
+        </section>
+
+        <section>
+            <h2>2. Uso, retención y cero rastreo publicitario</h2>
+            <p>No vendemos ni compartimos datos personales con redes publicitarias ni corredores de datos (<code>NSPrivacyTracking = false</code>). Los tokens de sesión se almacenan de forma cifrada en el llavero seguro del sistema (Keychain).</p>
+        </section>
+
+        <section>
+            <h2>3. Moderación, reportes y seguridad comunitaria</h2>
+            <p>Forkar integra filtrado preventivo de contenido, herramientas dentro de la app para reportar publicaciones o comentarios, bloqueo instantáneo de usuarios abusivos y revisión de reportes en un plazo máximo de 24 horas.</p>
+        </section>
+
+        <section id="delete-account">
+            <h2>4. Eliminación de cuenta y datos (En la App y en la Web)</h2>
+            <p>Puedes eliminar permanentemente tu cuenta y todos tus datos asociados en cualquier momento:</p>
+            <ul>
+                <li><strong>Desde la app Forkar:</strong> Ve a <strong>Mi Perfil → Privacidad, Soporte y Cuenta → Eliminar Cuenta Permanentemente</strong> y confirma la acción. Tus publicaciones, comentarios, membresías de chat, registros Eco y sesiones se eliminan de inmediato.</li>
+                <li><strong>Desde la web:</strong> Accede a tu panel en <a href="dashboard.html">cokistudios.com/dashboard.html</a> o solicita el borrado verificando tu correo registrado en <strong>cokistudiosllc@gmail.com</strong>. Conservamos únicamente registros mínimos cuando la ley aplicable lo exija.</li>
+            </ul>
+        </section>
+
+        <section>
+            <h2>5. Contacto</h2>
+            <p>Soporte, privacidad y reportes de seguridad: <strong>cokistudiosllc@gmail.com</strong> · <a href="moderation.html">Centro de Moderación</a> · <a href="terms.html">Términos y Condiciones</a></p>
+        </section>
+    </main>
+
+    <footer>© 2026 Coki Studios LLC. Todos los derechos reservados.</footer>
+</body>
+</html>

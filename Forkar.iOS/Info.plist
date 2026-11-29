@@ -2,83 +2,55 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleDevelopmentRegion</key>
-    <string>en</string>
-    <key>CFBundleExecutable</key>
-    <string>$(EXECUTABLE_NAME)</string>
-    <key>CFBundleIdentifier</key>
-    <string>$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-    <key>CFBundleInfoDictionaryVersion</key>
-    <string>6.0</string>
-    <key>CFBundleName</key>
-    <string>Forkar</string>
-    <key>CFBundlePackageType</key>
-    <string>APPL</string>
-    <key>CFBundleShortVersionString</key>
-    <string>2.0</string>
-    <key>CFBundleVersion</key>
-    <string>2</string>
-    <key>LSRequiresIPhoneOS</key>
-    <true/>
-    <key>UILaunchStoryboardName</key>
-    <string>LaunchScreen</string>
-    <key>UIRequiredDeviceCapabilities</key>
-    <array>
-        <string>armv7</string>
-    </array>
-    <key>NSSupportsLiveActivities</key>
-    <true/>
-    <key>NSSupportsLiveActivitiesFrequentUpdates</key>
-    <true/>
-    <key>MinimumOSVersion</key>
-    <string>17.0</string>
-    <key>LSMinimumSystemVersion</key>
-    <string>17.0</string>
-    <key>NSCameraUsageDescription</key>
-    <string>Forkar necesita acceso a la cámara para escanear códigos QR de retos y estaciones ecológicas.</string>
-    <key>CFBundleURLTypes</key>
-    <array>
-        <dict>
-            <key>CFBundleURLName</key>
-            <string>com.cokistudios.forkar</string>
-            <key>CFBundleURLSchemes</key>
-            <array>
-                <string>forkar</string>
-            </array>
-        </dict>
-    </array>
-    <key>UIApplicationShortcutItems</key>
-    <array>
-        <dict>
-            <key>UIApplicationShortcutItemType</key>
-            <string>com.cokistudios.forkar.ecoscan</string>
-            <key>UIApplicationShortcutItemTitle</key>
-            <string>Escanear QR Eco</string>
-            <key>UIApplicationShortcutItemSubtitle</key>
-            <string>Validar punto verde</string>
-            <key>UIApplicationShortcutItemIconType</key>
-            <string>UIApplicationShortcutIconTypeCapturePhoto</string>
-        </dict>
-        <dict>
-            <key>UIApplicationShortcutItemType</key>
-            <string>com.cokistudios.forkar.dynamicisland</string>
-            <key>UIApplicationShortcutItemTitle</key>
-            <string>Activar Dynamic Island</string>
-            <key>UIApplicationShortcutItemSubtitle</key>
-            <string>Monitoreo Eco en Tiempo Real</string>
-            <key>UIApplicationShortcutItemIconType</key>
-            <string>UIApplicationShortcutIconTypePlay</string>
-        </dict>
-        <dict>
-            <key>UIApplicationShortcutItemType</key>
-            <string>com.cokistudios.forkar.ecohub</string>
-            <key>UIApplicationShortcutItemTitle</key>
-            <string>Eco Hub &amp; Impacto CO₂</string>
-            <key>UIApplicationShortcutItemSubtitle</key>
-            <string>Ver balance ecológico</string>
-            <key>UIApplicationShortcutItemIconType</key>
-            <string>UIApplicationShortcutIconTypeFavorite</string>
-        </dict>
-    </array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>com.cokistudios.forkar</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>forkar</string>
+			</array>
+		</dict>
+	</array>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSMinimumSystemVersion</key>
+	<string>17.0</string>
+	<key>MinimumOSVersion</key>
+	<string>17.0</string>
+	<key>UIApplicationShortcutItems</key>
+	<array>
+		<dict>
+			<key>UIApplicationShortcutItemIconType</key>
+			<string>UIApplicationShortcutIconTypeCapturePhoto</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>Validar punto verde</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Escanear QR Eco</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.cokistudios.forkar.ecoscan</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconType</key>
+			<string>UIApplicationShortcutIconTypePlay</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>Monitoreo Eco en Tiempo Real</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Activar Dynamic Island</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.cokistudios.forkar.dynamicisland</string>
+		</dict>
+		<dict>
+			<key>UIApplicationShortcutItemIconType</key>
+			<string>UIApplicationShortcutIconTypeFavorite</string>
+			<key>UIApplicationShortcutItemSubtitle</key>
+			<string>Ver balance ecológico</string>
+			<key>UIApplicationShortcutItemTitle</key>
+			<string>Eco Hub &amp; Impacto CO₂</string>
+			<key>UIApplicationShortcutItemType</key>
+			<string>com.cokistudios.forkar.ecohub</string>
+		</dict>
+	</array>
 </dict>
 </plist>
