@@ -267,17 +267,32 @@ struct ForkarEcoActivityWidget: Widget {
                         ProgressView(value: context.state.dailyGoalProgress)
                             .tint(Color.emerald)
 
-                        Link(destination: URL(string: "forkar://ecoscan")!) {
-                            HStack(spacing: 6) {
-                                Image(systemName: "qrcode.viewfinder")
-                                    .font(.system(size: 12, weight: .bold))
-                                Text("Escanear Código QR Eco")
-                                    .font(.system(size: 12, weight: .heavy))
+                        HStack(spacing: 8) {
+                            Link(destination: URL(string: "forkar://ecoscan")!) {
+                                HStack(spacing: 5) {
+                                    Image(systemName: "qrcode.viewfinder")
+                                        .font(.system(size: 11, weight: .bold))
+                                    Text("Escanear QR")
+                                        .font(.system(size: 11, weight: .heavy))
+                                }
+                                .foregroundColor(.black)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 7)
+                                .background(Capsule().fill(Color.emerald))
                             }
-                            .foregroundColor(.black)
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 7)
-                            .background(Capsule().fill(Color.emerald))
+
+                            Link(destination: URL(string: "forkar://stopisland")!) {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .font(.system(size: 11, weight: .bold))
+                                    Text("Desactivar")
+                                        .font(.system(size: 11, weight: .bold))
+                                }
+                                .foregroundColor(.white.opacity(0.9))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .background(Capsule().fill(Color.white.opacity(0.14)))
+                            }
                         }
                     }
                     .padding(.top, 2)

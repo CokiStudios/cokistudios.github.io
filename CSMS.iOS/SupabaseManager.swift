@@ -1278,9 +1278,133 @@ class SupabaseManager: ObservableObject {
         }
     }
     
+    struct CSMSDirectoryUser: Identifiable, Hashable {
+        let id: UUID
+        let name: String
+        let email: String?
+        let avatar: String?
+
+        var initials: String {
+            let clean = name.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !clean.isEmpty else { return "?" }
+            let parts = clean.components(separatedBy: " ").filter { !$0.isEmpty }
+            if parts.count >= 2, let f = parts[0].first, let s = parts[1].first {
+                return "\(f)\(s)".uppercased()
+            }
+            return String(clean.prefix(1)).uppercased()
+        }
+    }
+
+    func searchDirectoryUsers(query: String = "") async -> [CSMSDirectoryUser] {
+        let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        let myId = currentUser?.id
+        var byId: [UUID: CSMSDirectoryUser] = [:]
+
+        // 1. Consultar tabla profiles
+        let profilesRequest = makeRequest(
+            path: "/rest/v1/profiles",
+            queryItems: [URLQueryItem(name: "limit", value: "50")]
+        )
+        if let (data, res) = try? await URLSession.shared.data(for: profilesRequest),
+           let http = res as? HTTPURLResponse, (200...299).contains(http.statusCode) {
+            struct ProfileRow: Codable {
+                let id: UUID
+                let full_name: String?
+                let email: String?
+                let avatar_url: String?
+            }
+            if let rows = try? JSONDecoder().decode([ProfileRow].self, from: data) {
+                for row in rows where row.id != myId && !blockedUserIds.contains(row.id) {
+                    let resolved = (row.full_name?.trimmingCharacters(in: .whitespacesAndNewlines)).flatMap { $0.isEmpty ? nil : $0 }
+                        ?? row.email?.components(separatedBy: "@").first?.capitalized
+                        ?? "Miembro CS"
+                    byId[row.id] = CSMSDirectoryUser(
+                        id: row.id,
+                        name: resolved,
+                        email: row.email,
+                        avatar: row.avatar_url
+                    )
+                }
+            }
+        }
+
+        // 2. Complementar con miembros reales de salas existentes
+        let membersRequest = makeRequest(
+            path: "/rest/v1/chat_room_members",
+            queryItems: [
+                URLQueryItem(name: "select", value: "user_id,user_name,user_avatar"),
+                URLQueryItem(name: "limit", value: "60")
+            ]
+        )
+        if let (data, res) = try? await URLSession.shared.data(for: membersRequest),
+           let http = res as? HTTPURLResponse, (200...299).contains(http.statusCode) {
+            struct MemberRow: Codable {
+                let user_id: UUID
+                let user_name: String
+                let user_avatar: String?
+            }
+            if let rows = try? JSONDecoder().decode([MemberRow].self, from: data) {
+                for row in rows where row.user_id != myId && !blockedUserIds.contains(row.user_id) {
+                    let cleanName = row.user_name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !cleanName.isEmpty else { continue }
+                    if byId[row.user_id] == nil {
+                        byId[row.user_id] = CSMSDirectoryUser(
+                            id: row.user_id,
+                            name: cleanName,
+                            email: nil,
+                            avatar: row.user_avatar
+                        )
+                    }
+                }
+            }
+        }
+
+        // 3. Complementar con autores reales de publicaciones del ecosistema
+        let postsRequest = makeRequest(
+            path: "/rest/v1/posts",
+            queryItems: [
+                URLQueryItem(name: "select", value: "user_id,author_name,author_avatar"),
+                URLQueryItem(name: "order", value: "created_at.desc"),
+                URLQueryItem(name: "limit", value: "50")
+            ]
+        )
+        if let (data, res) = try? await URLSession.shared.data(for: postsRequest),
+           let http = res as? HTTPURLResponse, (200...299).contains(http.statusCode) {
+            struct PostAuthorRow: Codable {
+                let user_id: UUID
+                let author_name: String
+                let author_avatar: String?
+            }
+            if let rows = try? JSONDecoder().decode([PostAuthorRow].self, from: data) {
+                for row in rows where row.user_id != myId && !blockedUserIds.contains(row.user_id) {
+                    let cleanName = row.author_name.trimmingCharacters(in: .whitespacesAndNewlines)
+                    guard !cleanName.isEmpty else { continue }
+                    if byId[row.user_id] == nil {
+                        byId[row.user_id] = CSMSDirectoryUser(
+                            id: row.user_id,
+                            name: cleanName,
+                            email: nil,
+                            avatar: row.author_avatar
+                        )
+                    }
+                }
+            }
+        }
+
+        let allUsers = Array(byId.values).sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+        guard !trimmed.isEmpty else { return allUsers }
+        return allUsers.filter { user in
+            user.name.lowercased().contains(trimmed) || (user.email?.lowercased().contains(trimmed) == true)
+        }
+    }
+
     func findUserByName(name: String) async throws -> (id: UUID, avatar: String?)? {
         if let user = try await findUserByEmail(email: name) {
             return (user.id, user.avatar)
+        }
+        let matches = await searchDirectoryUsers(query: name)
+        if let first = matches.first {
+            return (first.id, first.avatar)
         }
         return nil
     }

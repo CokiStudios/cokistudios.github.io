@@ -359,11 +359,15 @@ struct ContentView: View {
             selectedItem = .eco
             let co2 = UserDefaults.standard.double(forKey: "forkar_co2_saved")
             let pts = UserDefaults.standard.integer(forKey: "forkar_eco_points")
-            DynamicIslandEcoManager.shared.startEcoLiveActivity(
+            DynamicIslandEcoManager.shared.toggleEcoLiveActivity(
                 co2: co2,
                 pts: pts,
                 userName: authManager.currentUser?.resolvedName ?? "Miembro CS"
             )
+        case "com.cokistudios.forkar.stopisland":
+            selectedTab = 1
+            selectedItem = .eco
+            DynamicIslandEcoManager.shared.stopEcoLiveActivity()
         case "com.cokistudios.forkar.ecohub":
             selectedTab = 1
             selectedItem = .eco
@@ -386,11 +390,15 @@ struct ContentView: View {
                 selectedItem = .eco
                 let co2 = UserDefaults.standard.double(forKey: "forkar_co2_saved")
                 let pts = UserDefaults.standard.integer(forKey: "forkar_eco_points")
-                DynamicIslandEcoManager.shared.startEcoLiveActivity(
+                DynamicIslandEcoManager.shared.toggleEcoLiveActivity(
                     co2: co2,
                     pts: pts,
                     userName: authManager.currentUser?.resolvedName ?? "Miembro CS"
                 )
+            } else if url.host == "stopisland" {
+                selectedTab = 1
+                selectedItem = .eco
+                DynamicIslandEcoManager.shared.stopEcoLiveActivity()
             } else if url.host == "app" {
                 selectedTab = 0
                 selectedItem = .home

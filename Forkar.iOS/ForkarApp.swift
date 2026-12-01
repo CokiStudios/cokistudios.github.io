@@ -21,6 +21,7 @@ enum ForkarDeepLinkValidator {
     private static let allowedShortcutRoutes: [String: String] = [
         "ecoscan": "com.cokistudios.forkar.ecoscan",
         "dynamicisland": "com.cokistudios.forkar.dynamicisland",
+        "stopisland": "com.cokistudios.forkar.stopisland",
         "ecohub": "com.cokistudios.forkar.ecohub"
     ]
 

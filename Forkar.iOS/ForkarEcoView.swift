@@ -417,19 +417,8 @@ struct ForkarEcoView: View {
             .refreshable {
                 await refreshEcoImpactAsync()
             }
-            .onChange(of: scenePhase) { newPhase in
-                if newPhase == .background {
-                    DynamicIslandEcoManager.shared.startEcoLiveActivity(
-                        co2: co2Saved,
-                        pts: ecoPoints,
-                        userName: authManager.currentUser?.email?.components(separatedBy: "@").first?.capitalized ?? "Usuario"
-                    )
-                }
-            }
         }
     }
-    
-    @Environment(\.scenePhase) private var scenePhase
     
     @MainActor
     private func refreshEcoImpactAsync() async {
