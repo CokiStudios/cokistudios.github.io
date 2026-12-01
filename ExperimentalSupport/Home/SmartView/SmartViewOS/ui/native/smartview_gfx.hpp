@@ -1,8 +1,8 @@
 #pragma once
 // =============================================================================
-// SmartView OS — Square 1:1 Framebuffer 2D Graphics Engine (BGRA32 + Assembly)
-// ES: Motor gráfico dinámico sin dimensiones fijas para paneles cuadrados 1:1
-// EN: Dynamic resolution-independent 2D engine for 1:1 square touch displays
+// UI SmartOS (CS SmartView Linux OS) — Square 1:1 2D Graphics Engine (ES/EN)
+// ES: Motor gráfico dinámico con ondas Bézier Xtraps, Liquid Glass y Shine UI
+// EN: Dynamic square 2D engine with Xtraps Bezier waves, Liquid Glass & Shine UI
 // =============================================================================
 
 #include "smartview_font.hpp"
@@ -29,6 +29,22 @@ inline constexpr uint32_t rgb(uint8_t r, uint8_t g, uint8_t b, uint8_t a = 255) 
            static_cast<uint32_t>(b);
 }
 
+inline uint32_t lerp_color(uint32_t c1, uint32_t c2, float t) {
+    t = std::max(0.0f, std::min(1.0f, t));
+    uint8_t r1 = (c1 >> 16) & 0xFF, g1 = (c1 >> 8) & 0xFF, b1 = c1 & 0xFF;
+    uint8_t r2 = (c2 >> 16) & 0xFF, g2 = (c2 >> 8) & 0xFF, b2 = c2 & 0xFF;
+    return rgb(
+        static_cast<uint8_t>(r1 + (r2 - r1) * t),
+        static_cast<uint8_t>(g1 + (g2 - g1) * t),
+        static_cast<uint8_t>(b1 + (b2 - b1) * t)
+    );
+}
+
+enum class VisualStyle {
+    LiquidGlass = 0,
+    ShineUI = 1
+};
+
 struct Rect {
     int x = 0, y = 0, w = 0, h = 0;
     bool contains(int px, int py) const {
@@ -36,6 +52,7 @@ struct Rect {
     }
 };
 
+// Matches CokiTheme from SmartViewDesignSystem.swift
 struct Palette {
     bool dark = true;
     uint32_t bg;
@@ -43,40 +60,49 @@ struct Palette {
     uint32_t surface_alt;
     uint32_t surface_active;
     uint32_t border;
+    uint32_t shine_border;
     uint32_t text_primary;
     uint32_t text_secondary;
-    uint32_t accent;        // Coki Cyan / Teal
-    uint32_t accent_warm;   // Warm Home Amber
-    uint32_t accent_eco;    // Forkar Emerald
+    uint32_t accent;            // Indigo #6366F1 / #4F46E5
+    uint32_t accent_secondary;  // Purple #8B5CF6 / #7C3AED
+    uint32_t cs_cyan;           // CS Cyan #38BDF8 / #0284C7
+    uint32_t eco_green;         // Eco Green #34D399 / #059669
+    uint32_t accent_warm;       // Amber
     uint32_t danger;
 
     static Palette make(bool dark_mode) {
         Palette p;
         p.dark = dark_mode;
         if (dark_mode) {
-            p.bg             = rgb(8, 11, 18);
-            p.surface        = rgb(19, 25, 38);
-            p.surface_alt    = rgb(28, 36, 54);
-            p.surface_active = rgb(34, 48, 72);
-            p.border         = rgb(46, 60, 86);
-            p.text_primary   = rgb(244, 247, 252);
-            p.text_secondary = rgb(148, 163, 184);
-            p.accent         = rgb(0, 212, 255);
-            p.accent_warm    = rgb(255, 174, 66);
-            p.accent_eco     = rgb(16, 214, 142);
-            p.danger         = rgb(244, 78, 98);
+            p.bg               = rgb(6, 9, 15);        // #06090F
+            p.surface          = rgb(15, 23, 42, 214); // #0F172A translucent
+            p.surface_alt      = rgb(26, 36, 60);
+            p.surface_active   = rgb(40, 48, 86);
+            p.border           = rgb(72, 88, 124);
+            p.shine_border     = rgb(255, 255, 255);
+            p.text_primary     = rgb(241, 245, 249);   // #F1F5F9
+            p.text_secondary   = rgb(148, 163, 184);   // #94A3B8
+            p.accent           = rgb(99, 102, 241);    // #6366F1
+            p.accent_secondary = rgb(139, 92, 246);    // #8B5CF6
+            p.cs_cyan          = rgb(56, 189, 248);    // #38BDF8
+            p.eco_green        = rgb(52, 211, 153);    // #34D399
+            p.accent_warm      = rgb(251, 191, 36);
+            p.danger           = rgb(244, 63, 94);
         } else {
-            p.bg             = rgb(242, 245, 250);
-            p.surface        = rgb(255, 255, 255);
-            p.surface_alt    = rgb(228, 234, 244);
-            p.surface_active = rgb(212, 226, 248);
-            p.border         = rgb(196, 206, 222);
-            p.text_primary   = rgb(15, 23, 42);
-            p.text_secondary = rgb(71, 85, 105);
-            p.accent         = rgb(0, 122, 204);
-            p.accent_warm    = rgb(217, 119, 6);
-            p.accent_eco     = rgb(5, 150, 105);
-            p.danger         = rgb(220, 38, 38);
+            p.bg               = rgb(248, 250, 252);   // #F8FAFC
+            p.surface          = rgb(255, 255, 255, 232);
+            p.surface_alt      = rgb(226, 232, 240);
+            p.surface_active   = rgb(224, 231, 255);
+            p.border           = rgb(203, 213, 225);
+            p.shine_border     = rgb(15, 23, 42);
+            p.text_primary     = rgb(15, 23, 42);      // #0F172A
+            p.text_secondary   = rgb(71, 85, 105);     // #475569
+            p.accent           = rgb(79, 70, 229);     // #4F46E5
+            p.accent_secondary = rgb(124, 58, 237);    // #7C3AED
+            p.cs_cyan          = rgb(2, 132, 199);     // #0284C7
+            p.eco_green        = rgb(5, 150, 105);     // #059669
+            p.accent_warm      = rgb(217, 119, 6);
+            p.danger           = rgb(220, 38, 38);
         }
         return p;
     }
@@ -93,7 +119,7 @@ struct Framebuffer {
         if (nw != w || nh != h || pixels.empty()) {
             w = nw;
             h = nh;
-            pixels.assign(static_cast<size_t>(w) * static_cast<size_t>(h), 0xFF080B12u);
+            pixels.assign(static_cast<size_t>(w) * static_cast<size_t>(h), 0xFF06090Fu);
         }
     }
 
@@ -174,6 +200,31 @@ struct Framebuffer {
         }
     }
 
+    // Dual Visual Engine Card: Liquid Glass (translucent + soft border) vs Shine UI (3px contrast + 5px offset shadow)
+    void draw_smartview_card(const Rect& r, VisualStyle style, const Palette& pal, bool highlighted = false) {
+        if (style == VisualStyle::LiquidGlass) {
+            uint32_t fill = highlighted
+                ? ((pal.surface_active & 0x00FFFFFFu) | (218u << 24))
+                : pal.surface;
+            fill_rounded_rect(r.x, r.y, r.w, r.h, 20, fill);
+            // Subtle top specular highlight line for Liquid Glass feel
+            fill_rect(r.x + 20, r.y + 1, std::max(0, r.w - 40), 1,
+                      pal.dark ? rgb(255, 255, 255, 48) : rgb(255, 255, 255, 190));
+            stroke_rounded_rect(r.x, r.y, r.w, r.h, 20,
+                                highlighted ? pal.cs_cyan : pal.border,
+                                highlighted ? 2 : 1);
+        } else {
+            // Shine UI: bold 3px border + 5px offset solid block shadow
+            uint32_t shadow_col = pal.dark ? rgb(255, 255, 255, 88) : rgb(15, 23, 42, 225);
+            fill_rounded_rect(r.x + 5, r.y + 5, r.w - 4, r.h - 4, 10, shadow_col);
+            uint32_t fill = highlighted ? pal.surface_active
+                : (pal.dark ? rgb(20, 26, 42) : rgb(255, 255, 255));
+            fill_rounded_rect(r.x, r.y, r.w - 4, r.h - 4, 10, fill);
+            stroke_rounded_rect(r.x, r.y, r.w - 4, r.h - 4, 10,
+                                highlighted ? pal.accent : pal.shine_border, 3);
+        }
+    }
+
     void fill_circle(int cx, int cy, int r, uint32_t col) {
         if (r <= 0) return;
         for (int dy = -r; dy <= r; ++dy) {
@@ -198,7 +249,69 @@ struct Framebuffer {
         }
     }
 
-    // Circular progress / thermostat arc (225 deg sweep from bottom-left to bottom-right)
+    // Xtraps Precision Cubic Bezier Curves (matches XtrapsWavePrimary & XtrapsWaveSecondary)
+    void draw_cubic_bezier(float x0, float y0, float x1, float y1,
+                           float x2, float y2, float x3, float y3,
+                           uint32_t col_a, uint32_t col_b, uint8_t alpha, int radius = 2) {
+        const int steps = std::max(120, w / 3);
+        for (int i = 0; i <= steps; ++i) {
+            float t = static_cast<float>(i) / static_cast<float>(steps);
+            float u = 1.0f - t;
+            float b0 = u * u * u;
+            float b1 = 3.0f * u * u * t;
+            float b2 = 3.0f * u * t * t;
+            float b3 = t * t * t;
+            int px = static_cast<int>(b0 * x0 + b1 * x1 + b2 * x2 + b3 * x3);
+            int py = static_cast<int>(b0 * y0 + b1 * y1 + b2 * y2 + b3 * y3);
+            uint32_t c = (lerp_color(col_a, col_b, t) & 0x00FFFFFFu) | (static_cast<uint32_t>(alpha) << 24);
+            fill_circle(px, py, radius, c);
+        }
+    }
+
+    void draw_xtraps_waves(double anim_time, const Palette& pal) {
+        float wf = static_cast<float>(std::sin(anim_time * 0.9));
+        float fw = static_cast<float>(w);
+        float fh = static_cast<float>(h);
+        uint8_t a1 = pal.dark ? 115 : 75;
+        uint8_t a2 = pal.dark ? 90  : 60;
+
+        // Primary Xtraps Wave (3 cubic segments matching SmartViewDesignSystem.swift)
+        float ox1 = wf * 5.0f, oy1 = wf * 9.0f;
+        draw_cubic_bezier(0 + ox1, fh * 0.18f + oy1,
+                          fw * 0.15f + ox1, fh * 0.16f + oy1,
+                          fw * 0.30f + ox1, fh * 0.35f + oy1,
+                          fw * 0.45f + ox1, fh * 0.58f + oy1,
+                          pal.accent, pal.cs_cyan, a1, 2);
+        draw_cubic_bezier(fw * 0.45f + ox1, fh * 0.58f + oy1,
+                          fw * 0.58f + ox1, fh * 0.76f + oy1,
+                          fw * 0.70f + ox1, fh * 0.78f + oy1,
+                          fw * 0.82f + ox1, fh * 0.62f + oy1,
+                          pal.cs_cyan, pal.accent, a1, 2);
+        draw_cubic_bezier(fw * 0.82f + ox1, fh * 0.62f + oy1,
+                          fw * 0.90f + ox1, fh * 0.50f + oy1,
+                          fw * 0.96f + ox1, fh * 0.28f + oy1,
+                          fw + ox1, fh * 0.14f + oy1,
+                          pal.accent, pal.cs_cyan, a1, 2);
+
+        // Secondary Xtraps Wave
+        float ox2 = -wf * 6.0f, oy2 = -wf * 7.0f;
+        draw_cubic_bezier(0 + ox2, fh * 0.44f + oy2,
+                          fw * 0.15f + ox2, fh * 0.37f + oy2,
+                          fw * 0.35f + ox2, fh * 0.32f + oy2,
+                          fw * 0.55f + ox2, fh * 0.32f + oy2,
+                          pal.accent_secondary, pal.accent, a2, 2);
+        draw_cubic_bezier(fw * 0.55f + ox2, fh * 0.32f + oy2,
+                          fw * 0.72f + ox2, fh * 0.32f + oy2,
+                          fw * 0.83f + ox2, fh * 0.42f + oy2,
+                          fw * 0.88f + ox2, fh * 0.35f + oy2,
+                          pal.accent, pal.cs_cyan, a2, 2);
+        draw_cubic_bezier(fw * 0.88f + ox2, fh * 0.35f + oy2,
+                          fw * 0.93f + ox2, fh * 0.22f + oy2,
+                          fw * 0.97f + ox2, fh * 0.08f + oy2,
+                          fw + ox2, 0.0f + oy2,
+                          pal.cs_cyan, pal.accent_secondary, a2, 2);
+    }
+
     void draw_arc_gauge(int cx, int cy, int r, int thickness, float norm01, uint32_t track_col, uint32_t active_col) {
         norm01 = std::max(0.0f, std::min(1.0f, norm01));
         const int steps = std::max(90, r * 3);
@@ -212,14 +325,12 @@ struct Framebuffer {
             int py = cy + static_cast<int>(std::round(std::sin(rad) * r));
             fill_circle(px, py, dot_r, (t <= norm01) ? active_col : track_col);
         }
-        // Thumb knob
         double krad = (start_deg + sweep_deg * norm01) * 3.141592653589793 / 180.0;
         int kx = cx + static_cast<int>(std::round(std::cos(krad) * r));
         int ky = cy + static_cast<int>(std::round(std::sin(krad) * r));
         fill_circle(kx, ky, dot_r + 3, rgb(255, 255, 255));
     }
 
-    // Fat-finger touch pill slider
     void draw_touch_slider(const Rect& rect, float norm01, uint32_t track_col, uint32_t fill_col) {
         norm01 = std::max(0.0f, std::min(1.0f, norm01));
         int rad = rect.h / 2;
@@ -302,37 +413,28 @@ struct Framebuffer {
         draw_text(cx - tw / 2, y, text, col, scale);
     }
 
-    // Minimalist procedural icons (icon_rule.md: minimalista y ya)
     void draw_minimal_icon(int cx, int cy, int r, int kind, uint32_t col) {
         switch (kind) {
-            case 0: // Home (roof + base)
-                for (int i = 0; i <= r; ++i) {
-                    fill_rect(cx - i, cy - r + i, i * 2 + 1, 2, col);
-                }
+            case 0: // Centro del Hogar
+                for (int i = 0; i <= r; ++i) fill_rect(cx - i, cy - r + i, i * 2 + 1, 2, col);
                 fill_rounded_rect(cx - (r * 2) / 3, cy, (r * 4) / 3 + 1, r, 2, col);
                 break;
-            case 1: // Light / Sun
+            case 1: // HomeKit / Accesorios
                 fill_circle(cx, cy, std::max(3, r / 2), col);
                 fill_rect(cx - 1, cy - r, 3, 3, col);
                 fill_rect(cx - 1, cy + r - 2, 3, 3, col);
                 fill_rect(cx - r, cy - 1, 3, 3, col);
                 fill_rect(cx + r - 2, cy - 1, 3, 3, col);
                 break;
-            case 2: // Lock / Security
-                stroke_circle(cx, cy - r / 3, std::max(3, r / 2), 2, col);
-                fill_rounded_rect(cx - (r * 2) / 3, cy - 1, (r * 4) / 3 + 1, r, 3, col);
+            case 2: // Intercom CSMS / Pizarra
+                fill_rounded_rect(cx - r, cy - (r * 2) / 3, r * 2, (r * 4) / 3, 4, col);
+                fill_rect(cx - 3, cy + (r * 2) / 3, 5, 3, col);
                 break;
-            case 3: // Sound / Wave
-                fill_rounded_rect(cx - r, cy - r / 3, 3, (r * 2) / 3, 1, col);
-                fill_rounded_rect(cx - r / 2, cy - (r * 2) / 3, 3, (r * 4) / 3, 1, col);
-                fill_rounded_rect(cx, cy - r, 3, r * 2, 1, col);
-                fill_rounded_rect(cx + r / 2, cy - r / 2, 3, r, 1, col);
-                break;
-            case 4: // Eco / Leaf
+            case 3: // Monitor Eco
                 fill_circle(cx, cy + 1, std::max(4, (r * 2) / 3), col);
                 fill_rect(cx - 1, cy + r / 2, 2, r / 2 + 2, col);
                 break;
-            default: // Link / Hub dot
+            default: // UI SmartOS / Enlace
                 stroke_circle(cx, cy, r, 2, col);
                 fill_circle(cx, cy, std::max(2, r / 3), col);
                 break;

@@ -1,31 +1,46 @@
 {
-  "os_name": "SmartView OS",
-  "version": "1.0.0",
-  "codename": "SquareHub",
+  "device": "CS SmartView",
+  "os_name": "UI SmartOS",
+  "version": "1.0",
+  "codename": "BirdSide",
+  "build": "01S011226",
   "publisher": "Coki Studios",
-  "product_family": "Home / SmartView",
-  "form_factor": "1:1 Square Capacitive Touchscreen Hub",
+  "tagline": "Making the world Shine, together",
+  "form_factor": "1:1 Square Capacitive Touchscreen Home Hub",
+  "channels": [
+    {
+      "id": "retail-stable",
+      "title": "Estable",
+      "version": "1.0",
+      "codename": "BirdSide",
+      "build": "01S011226"
+    },
+    {
+      "id": "shine-beta",
+      "title": "Shine Beta",
+      "version": "1.0-beta.2",
+      "codename": "BrightSmile",
+      "build": "01E011226"
+    },
+    {
+      "id": "looping-dev",
+      "title": "Looping Dev",
+      "version": "1.0.1-loop.1",
+      "codename": "HorizonHill",
+      "build": "01A011226"
+    }
+  ],
+  "visual_styles": [
+    "Liquid Glass (translucent indigo/cyan layers + animated Xtraps Bezier waves)",
+    "Shine UI (3px high-contrast solid border + 5px offset shadow)"
+  ],
   "architectures": [
     "arm64 (aarch64 — Raspberry Pi 4/5, CM4/CM5, Rockchip SBCs, DSI/DPI square panels)",
     "x86_64 (Mini-PCs, laptops & USB/HDMI capacitive touch displays)",
     "macOS Universal (arm64 + x86_64 native Cocoa/Obj-C++ 1:1 square demo)"
   ],
-  "kernel": {
-    "name": "SmartViewTouch",
-    "upstream_version": "7.3.5",
-    "release_name": "7.3.5-SmartViewTouch",
-    "patches": [
-      "kernel/patches/0001-smartview-touch-core.patch",
-      "kernel/patches/0002-smartview-procfs-telemetry.patch"
-    ],
-    "configs": [
-      "kernel/config/smartview-touch-common.fragment",
-      "kernel/config/smartview-arm64.fragment",
-      "kernel/config/smartview-x86_64.fragment"
-    ]
-  },
   "companion_bridge": {
-    "protocol": "HTTP/1.1 JSON + Avahi mDNS (_smartview._tcp)",
+    "bonjour_service": "_smartview._tcp",
     "default_port": 8765,
     "endpoints": [
       "GET /api/v1/status",

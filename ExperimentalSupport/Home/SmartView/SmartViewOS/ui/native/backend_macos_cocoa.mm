@@ -235,7 +235,7 @@ int run_platform_ui(int smoke_frames, bool force_fb) {
                                                     styleMask:style
                                                       backing:NSBackingStoreBuffered
                                                         defer:NO];
-        [win setTitle:@"SmartView OS 1.0 — Coki Studios Square Home Hub"];
+        [win setTitle:@"CS SmartView — UI SmartOS 1.0 «BirdSide» (01S011226)"];
         [win setContentAspectRatio:NSMakeSize(1.0, 1.0)];
         [win setMinSize:NSMakeSize(420, 420)];
         [win center];

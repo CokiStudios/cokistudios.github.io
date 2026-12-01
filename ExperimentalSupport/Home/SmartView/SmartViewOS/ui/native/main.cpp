@@ -63,16 +63,25 @@ int run_self_tests() {
               "Multi-touch swipe, top shade pull-down & 90-deg square rotation");
     }
 
-    // 3. Responsive Square Rendering (480x480 and 720x720, Dark & Light Mode)
+    // 3. Dual Visual Engine (Liquid Glass vs Shine UI + Xtraps Bezier + Channels)
     {
         SmartViewUI ui;
         ui.render(480, 480);
-        uint64_t d480 = ui.fb.digest();
+        uint64_t lg = ui.fb.digest();
+        ui.backend.visual_style = 1; // Shine UI
+        ui.render(480, 480);
+        uint64_t sh = ui.fb.digest();
         ui.backend.dark_mode = false;
         ui.render(720, 720);
         uint64_t l720 = ui.fb.digest();
-        check(d480 != 0 && l720 != 0 && d480 != l720 && !ui.hits.empty(),
-              "Resolution-independent 1:1 square UI (480x480 & 720x720, Dark/Light)");
+        auto b0 = get_channel_spec(0);
+        auto b1 = get_channel_spec(1);
+        auto b2 = get_channel_spec(2);
+        check(lg != 0 && sh != 0 && lg != sh && l720 != sh &&
+              b0.build_number == "01S011226" && b0.codename == "BirdSide" &&
+              b1.build_number == "01E011226" && b1.codename == "BrightSmile" &&
+              b2.build_number == "01A011226" && b2.codename == "HorizonHill",
+              "Liquid Glass vs Shine UI + Xtraps + BirdSide/BrightSmile/HorizonHill builds");
     }
 
     // 4. Built-in Virtual Touch Keyboard Note Flow

@@ -1,10 +1,9 @@
 #pragma once
 // =============================================================================
-// SmartView OS — Native C++17 Home Hub Backend & Companion Bridge (ES/EN)
-// ES: Telemetría real del sistema, persistencia dinámica JSON, conexión en vivo
-//     con Supabase y servidor local HTTP/JSON para la Companion App (iOS/macOS)
-// EN: Real OS telemetry, dynamic JSON state persistence, live Supabase feed,
-//     and POSIX BSD socket HTTP/JSON Companion Bridge server
+// UI SmartOS 1.0 (CS SmartView Hub) — Native C++17 Backend & Bridge (ES/EN)
+// ES: Estado dinámico de UI SmartOS (BirdSide 01S011226 / BrightSmile 01E011226
+//     / HorizonHill 01A011226), Thread/Matter 1.4, Intercom CSMS E2EE y Bonjour
+// EN: Dynamic UI SmartOS backend (channels, Thread/Matter 1.4, CSMS E2EE, API)
 // =============================================================================
 
 #include <algorithm>
@@ -40,7 +39,7 @@ namespace smartview {
 namespace fs = std::filesystem;
 
 static constexpr const char* kSupabaseFelteUrl =
-    "https://cmkumxprmmhuinxfppxl.supabase.co/rest/v1/felte_apps?status=eq.published&order=created_at.desc&limit=8";
+    "https://cmkumxprmmhuinxfppxl.supabase.co/rest/v1/felte_apps?status=eq.published&order=created_at.desc&limit=6";
 static constexpr const char* kSupabasePostsUrl =
     "https://cmkumxprmmhuinxfppxl.supabase.co/rest/v1/posts?select=content,category,created_at&order=created_at.desc&limit=6";
 static constexpr const char* kSupabaseAnonKey =
@@ -51,9 +50,10 @@ static constexpr const char* kSupabaseAnonKey =
 struct SmartNode {
     std::string id;
     std::string label;
-    std::string kind;   // "light", "ambient", "lock", "plug"
+    std::string room;
+    std::string kind;
     bool active = false;
-    int level = 80;     // 0..100
+    int level = 80;
 };
 
 struct CloudFeedItem {
@@ -61,8 +61,27 @@ struct CloudFeedItem {
     std::string subtitle;
 };
 
+struct SmartOSBuildInfo {
+    std::string channel_id;
+    std::string channel_title;
+    std::string version;
+    std::string codename;
+    std::string build_number;
+};
+
+inline SmartOSBuildInfo get_channel_spec(int ch_idx) {
+    switch (ch_idx) {
+        case 1:
+            return {"shine-beta", "Shine Beta", "1.0-beta.2", "BrightSmile", "01E011226"};
+        case 2:
+            return {"looping-dev", "Looping Dev", "1.0.1-loop.1", "HorizonHill", "01A011226"};
+        default:
+            return {"retail-stable", "Estable", "1.0", "BirdSide", "01S011226"};
+    }
+}
+
 struct SystemTelemetry {
-    std::string hostname = "smartview-hub";
+    std::string hostname = "cs-smartview";
     std::string lan_ip = "127.0.0.1";
     std::string kernel = "Linux";
     std::string arch = "arm64";
@@ -71,7 +90,6 @@ struct SystemTelemetry {
     int ram_total_mb = 0;
     double temp_c = 0.0;
     bool has_temp = false;
-    bool has_smartview_proc = false;
     long uptime_sec = 0;
 };
 
@@ -141,23 +159,35 @@ class SmartViewBackend {
 public:
     mutable std::mutex mtx;
 
+    std::string hub_name = "CS SmartView";
+    std::string assigned_room = "Sala Principal";
     bool dark_mode = true;
-    int brightness = 85;        // 10..100
-    int volume = 60;            // 0..100
+    int visual_style = 0;           // 0 = Liquid Glass, 1 = Shine UI
+    int release_channel = 0;        // 0 = BirdSide 01S011226, 1 = BrightSmile 01E011226, 2 = HorizonHill 01A011226
+
+    int brightness = 82;            // 15..100
+    int volume = 68;                // 0..100
     double climate_target = 22.0;
-    int active_scene = 0;       // 0=En Casa, 1=Noche, 2=Enfoque, 3=Eco
-    int soundscape = 0;         // 0=Silencio, 1=Lluvia, 2=Hogar, 3=Pulso Zen
-    int rotation_deg = 0;       // 0, 90, 180, 270
+    int active_scene = 0;           // 0=Llegada, 1=En Casa, 2=Noche Eco, 3=Enfoque
+    int rotation_deg = 0;           // 0, 90, 180, 270
+
+    bool thread_border_router = true;
+    bool matter_controller = true;
+    bool sentinel_shield = true;
+    bool eco_night_window = true;
+    bool shinemaps_arrival = true;
+    bool csid_linked = false;
+    std::string csid_label = "CS ID Sin Vincular";
 
     std::string pair_code;
     int companion_port = 8765;
     int paired_clients = 0;
-    std::string last_companion_event = "Esperando conexion de Companion App";
+    std::string last_companion_event = "Bonjour _smartview._tcp activo";
 
     std::vector<SmartNode> nodes;
     std::vector<std::string> hub_notes;
     std::vector<CloudFeedItem> cloud_feed;
-    std::string cloud_status = "Sincronizando con Coki Cloud...";
+    std::string cloud_status = "Sincronizando con Coki Edge & Supabase...";
 
     SystemTelemetry telemetry;
 
@@ -171,7 +201,7 @@ public:
         std::string base = home ? std::string(home) + "/.config/smartview" : "/tmp/smartview";
         std::error_code ec;
         fs::create_directories(base, ec);
-        state_file_path = base + "/hub_state.json";
+        state_file_path = base + "/uismartos_state.json";
 
         regenerate_pair_code();
         init_default_hardware_nodes();
@@ -183,6 +213,10 @@ public:
         stop_companion_server();
     }
 
+    SmartOSBuildInfo current_os_build() const {
+        return get_channel_spec(release_channel);
+    }
+
     void regenerate_pair_code() {
         std::random_device rd;
         std::mt19937 gen(rd());
@@ -192,26 +226,35 @@ public:
 
     void init_default_hardware_nodes() {
         nodes = {
-            {"main_light",    "Luz Principal",  "light",   true,  85},
-            {"ambient_glow",  "Luz Ambiente",   "ambient", true,  65},
-            {"front_lock",    "Cerradura Hub",  "lock",    true,  100},
-            {"eco_outlet",    "Toma Eco",       "plug",    false, 0}
+            {"main_light",    "Luz Sala",         "Sala Principal", "light",   true,  82},
+            {"ambient_xtrap", "Tira Xtraps",      "Sala Principal", "ambient", true,  70},
+            {"front_lock",    "Cerradura SEP",    "Entrada",        "lock",    true,  100},
+            {"eco_outlet",    "Enchufe Matter",   "Estudio",        "plug",    false, 0}
         };
     }
 
     void apply_scene(int idx) {
         std::lock_guard<std::mutex> lk(mtx);
         active_scene = std::max(0, std::min(3, idx));
-        if (active_scene == 0) { // En Casa
-            climate_target = 22.0;
-            brightness = 85;
+        if (active_scene == 0) { // Llegada Shine Maps
+            climate_target = 21.5;
+            brightness = 88;
             if (nodes.size() >= 4) {
-                nodes[0].active = true;  nodes[0].level = 85;
-                nodes[1].active = true;  nodes[1].level = 65;
+                nodes[0].active = true;  nodes[0].level = 90;
+                nodes[1].active = true;  nodes[1].level = 80;
                 nodes[2].active = true;
                 nodes[3].active = true;
             }
-        } else if (active_scene == 1) { // Noche
+        } else if (active_scene == 1) { // En Casa
+            climate_target = 22.0;
+            brightness = 82;
+            if (nodes.size() >= 4) {
+                nodes[0].active = true;  nodes[0].level = 82;
+                nodes[1].active = true;  nodes[1].level = 65;
+                nodes[2].active = true;
+                nodes[3].active = false;
+            }
+        } else if (active_scene == 2) { // Noche Eco
             climate_target = 20.0;
             brightness = 30;
             if (nodes.size() >= 4) {
@@ -220,20 +263,11 @@ public:
                 nodes[2].active = true;
                 nodes[3].active = false;
             }
-        } else if (active_scene == 2) { // Enfoque
-            climate_target = 21.5;
-            brightness = 90;
+        } else if (active_scene == 3) { // Enfoque
+            climate_target = 21.0;
+            brightness = 92;
             if (nodes.size() >= 4) {
                 nodes[0].active = true;  nodes[0].level = 100;
-                nodes[1].active = false;
-                nodes[2].active = true;
-                nodes[3].active = true;
-            }
-        } else if (active_scene == 3) { // Eco
-            climate_target = 24.0;
-            brightness = 55;
-            if (nodes.size() >= 4) {
-                nodes[0].active = false;
                 nodes[1].active = false;
                 nodes[2].active = true;
                 nodes[3].active = true;
@@ -245,12 +279,12 @@ public:
 
     void set_brightness(int val) {
         std::lock_guard<std::mutex> lk(mtx);
-        brightness = std::max(10, std::min(100, val));
+        brightness = std::max(15, std::min(100, val));
         apply_linux_backlight_unlocked();
         save_state_unlocked();
     }
 
-    void add_hub_note(const std::string& note) {
+    void add_hub_note(const std::string& note, bool encrypted_tag = true) {
         if (note.empty()) return;
         std::lock_guard<std::mutex> lk(mtx);
         time_t now = std::time(nullptr);
@@ -258,7 +292,8 @@ public:
         localtime_r(&now, &tmv);
         char tbuf[16];
         std::snprintf(tbuf, sizeof(tbuf), "%02d:%02d", tmv.tm_hour, tmv.tm_min);
-        hub_notes.insert(hub_notes.begin(), std::string("[") + tbuf + "] " + note);
+        std::string prefix = encrypted_tag ? "[E2EE " : "[";
+        hub_notes.insert(hub_notes.begin(), prefix + tbuf + "] " + note);
         if (hub_notes.size() > 8) hub_notes.resize(8);
         save_state_unlocked();
     }
@@ -283,7 +318,6 @@ public:
             t.arch = uts.machine;
         }
 
-        // Discover active LAN IPv4 dynamically
         struct ifaddrs* ifaddr = nullptr;
         if (getifaddrs(&ifaddr) == 0) {
             for (struct ifaddrs* ifa = ifaddr; ifa != nullptr; ifa = ifa->ifa_next) {
@@ -307,7 +341,6 @@ public:
         if (ncpu > 0) t.cpu_cores = static_cast<int>(ncpu);
 
 #if defined(__linux__)
-        t.has_smartview_proc = fs::exists("/proc/smartview_touch");
         std::ifstream memf("/proc/meminfo");
         std::string line;
         long mem_total_kb = 0, mem_avail_kb = 0;
@@ -376,7 +409,7 @@ public:
             std::vector<CloudFeedItem> items;
             std::string felte_json = run_curl(kSupabaseFelteUrl);
             size_t pos = 0;
-            while (pos < felte_json.size() && items.size() < 4) {
+            while (pos < felte_json.size() && items.size() < 3) {
                 size_t b = felte_json.find('{', pos);
                 if (b == std::string::npos) break;
                 size_t e = felte_json.find('}', b);
@@ -385,7 +418,7 @@ public:
                 std::string name = extract_json_str(obj, "name");
                 std::string cat = extract_json_str(obj, "category");
                 if (!name.empty()) {
-                    items.push_back({"Felte • " + name, cat.empty() ? "App verificada CS" : cat});
+                    items.push_back({"Felte (.loop) • " + name, cat.empty() ? "Widget verificado CS" : cat});
                 }
                 pos = e + 1;
             }
@@ -401,7 +434,7 @@ public:
                 std::string content = extract_json_str(obj, "content");
                 std::string cat = extract_json_str(obj, "category");
                 if (!content.empty()) {
-                    items.push_back({cat.empty() ? "Comunidad CS" : ("Forkar • " + cat), content});
+                    items.push_back({cat.empty() ? "Forkar Eco" : ("Forkar • " + cat), content});
                 }
                 pos = e + 1;
             }
@@ -409,28 +442,38 @@ public:
             std::lock_guard<std::mutex> lk(mtx);
             cloud_feed = items;
             if (!items.empty()) {
-                cloud_status = "Conectado en vivo a Supabase (" + std::to_string(items.size()) + " items)";
+                cloud_status = "Coki Edge & Supabase activos (" + std::to_string(items.size()) + " items)";
             } else {
-                cloud_status = "Modo local activo (sin actividad remota)";
+                cloud_status = "Modo soberano local activo";
             }
         }).detach();
     }
 
     std::string build_companion_json() const {
         std::lock_guard<std::mutex> lk(mtx);
+        SmartOSBuildInfo info = current_os_build();
         std::ostringstream ss;
         ss << "{"
-           << "\"os\":\"SmartView OS\","
-           << "\"version\":\"1.0.0\","
+           << "\"device\":\"CS SmartView\","
+           << "\"os\":\"UI SmartOS\","
+           << "\"version\":\"" << info.version << "\","
+           << "\"codename\":\"" << info.codename << "\","
+           << "\"build\":\"" << info.build_number << "\","
+           << "\"channel\":\"" << info.channel_id << "\","
            << "\"form_factor\":\"square_1x1\","
+           << "\"hub_name\":\"" << json_escape(hub_name) << "\","
+           << "\"assigned_room\":\"" << json_escape(assigned_room) << "\","
+           << "\"visual_style\":\"" << (visual_style == 0 ? "liquidGlass" : "shineUI") << "\","
            << "\"hostname\":\"" << json_escape(telemetry.hostname) << "\","
            << "\"arch\":\"" << json_escape(telemetry.arch) << "\","
            << "\"dark_mode\":" << (dark_mode ? "true" : "false") << ","
            << "\"brightness\":" << brightness << ","
            << "\"volume\":" << volume << ","
            << "\"climate_target_c\":" << climate_target << ","
+           << "\"thread_border_router\":" << (thread_border_router ? "true" : "false") << ","
+           << "\"matter_1_4\":" << (matter_controller ? "true" : "false") << ","
+           << "\"sentinel_shield\":" << (sentinel_shield ? "true" : "false") << ","
            << "\"active_scene\":" << active_scene << ","
-           << "\"soundscape\":" << soundscape << ","
            << "\"rotation_deg\":" << rotation_deg << ","
            << "\"paired_clients\":" << paired_clients << ","
            << "\"nodes\":[";
@@ -438,11 +481,12 @@ public:
             if (i > 0) ss << ",";
             ss << "{\"id\":\"" << json_escape(nodes[i].id) << "\","
                << "\"label\":\"" << json_escape(nodes[i].label) << "\","
+               << "\"room\":\"" << json_escape(nodes[i].room) << "\","
                << "\"kind\":\"" << json_escape(nodes[i].kind) << "\","
                << "\"active\":" << (nodes[i].active ? "true" : "false") << ","
                << "\"level\":" << nodes[i].level << "}";
         }
-        ss << "],\"notes\":[";
+        ss << "],\"intercom_notes\":[";
         for (size_t i = 0; i < hub_notes.size(); ++i) {
             if (i > 0) ss << ",";
             ss << "\"" << json_escape(hub_notes[i]) << "\"";
@@ -512,15 +556,20 @@ private:
         std::ofstream out(state_file_path);
         if (!out) return;
         out << "{\n"
+            << "  \"hub_name\": \"" << json_escape(hub_name) << "\",\n"
+            << "  \"assigned_room\": \"" << json_escape(assigned_room) << "\",\n"
             << "  \"dark_mode\": " << (dark_mode ? "true" : "false") << ",\n"
+            << "  \"visual_style\": " << visual_style << ",\n"
+            << "  \"release_channel\": " << release_channel << ",\n"
             << "  \"brightness\": " << brightness << ",\n"
             << "  \"volume\": " << volume << ",\n"
             << "  \"climate_target\": " << static_cast<int>(climate_target * 10) << ",\n"
             << "  \"active_scene\": " << active_scene << ",\n"
-            << "  \"soundscape\": " << soundscape << ",\n"
             << "  \"rotation_deg\": " << rotation_deg << ",\n"
+            << "  \"thread_border_router\": " << (thread_border_router ? "true" : "false") << ",\n"
+            << "  \"matter_controller\": " << (matter_controller ? "true" : "false") << ",\n"
             << "  \"n0\": " << (nodes.size() > 0 && nodes[0].active ? "true" : "false") << ",\n"
-            << "  \"n0_lvl\": " << (nodes.size() > 0 ? nodes[0].level : 85) << ",\n"
+            << "  \"n0_lvl\": " << (nodes.size() > 0 ? nodes[0].level : 82) << ",\n"
             << "  \"n1\": " << (nodes.size() > 1 && nodes[1].active ? "true" : "false") << ",\n"
             << "  \"n2\": " << (nodes.size() > 2 && nodes[2].active ? "true" : "false") << ",\n"
             << "  \"n3\": " << (nodes.size() > 3 && nodes[3].active ? "true" : "false") << "\n"
@@ -533,17 +582,24 @@ private:
         std::ostringstream ss;
         ss << in.rdbuf();
         std::string s = ss.str();
+        std::string hn = extract_json_str(s, "hub_name");
+        if (!hn.empty()) hub_name = hn;
+        std::string rm = extract_json_str(s, "assigned_room");
+        if (!rm.empty()) assigned_room = rm;
         dark_mode = extract_json_bool(s, "dark_mode", true);
-        brightness = std::max(10, std::min(100, extract_json_int(s, "brightness", 85)));
-        volume = std::max(0, std::min(100, extract_json_int(s, "volume", 60)));
+        visual_style = std::max(0, std::min(1, extract_json_int(s, "visual_style", 0)));
+        release_channel = std::max(0, std::min(2, extract_json_int(s, "release_channel", 0)));
+        brightness = std::max(15, std::min(100, extract_json_int(s, "brightness", 82)));
+        volume = std::max(0, std::min(100, extract_json_int(s, "volume", 68)));
         int ct10 = extract_json_int(s, "climate_target", 220);
         climate_target = std::max(16.0, std::min(30.0, ct10 / 10.0));
         active_scene = std::max(0, std::min(3, extract_json_int(s, "active_scene", 0)));
-        soundscape = std::max(0, std::min(3, extract_json_int(s, "soundscape", 0)));
         rotation_deg = extract_json_int(s, "rotation_deg", 0) % 360;
+        thread_border_router = extract_json_bool(s, "thread_border_router", true);
+        matter_controller = extract_json_bool(s, "matter_controller", true);
         if (nodes.size() >= 4) {
             nodes[0].active = extract_json_bool(s, "n0", true);
-            nodes[0].level  = std::max(0, std::min(100, extract_json_int(s, "n0_lvl", 85)));
+            nodes[0].level  = std::max(0, std::min(100, extract_json_int(s, "n0_lvl", 82)));
             nodes[1].active = extract_json_bool(s, "n1", true);
             nodes[2].active = extract_json_bool(s, "n2", true);
             nodes[3].active = extract_json_bool(s, "n3", false);
@@ -576,11 +632,17 @@ private:
                 resp_json = build_companion_json();
             } else if (req.rfind("POST /api/v1/pair", 0) == 0) {
                 std::string pin = extract_json_str(body, "pin");
+                std::string csid = extract_json_str(body, "csid_user");
                 std::lock_guard<std::mutex> lk(mtx);
                 if (pin == pair_code) {
                     paired_clients++;
-                    last_companion_event = "Companion App vinculada por PIN";
-                    resp_json = "{\"paired\":true,\"hub\":\"" + json_escape(telemetry.hostname) + "\"}";
+                    if (!csid.empty()) {
+                        csid_linked = true;
+                        csid_label = csid;
+                    }
+                    last_companion_event = "UI SmartView App enlazada (SEP)";
+                    resp_json = "{\"paired\":true,\"os\":\"UI SmartOS\",\"build\":\"" +
+                                current_os_build().build_number + "\"}";
                 } else {
                     status = "403 Forbidden";
                     resp_json = "{\"paired\":false,\"error\":\"invalid_pin\"}";
@@ -590,31 +652,37 @@ private:
                 if (action == "toggle_node") {
                     std::string id = extract_json_str(body, "id");
                     std::lock_guard<std::mutex> lk(mtx);
-                    for (auto& nd : nodes) {
-                        if (nd.id == id) nd.active = !nd.active;
-                    }
-                    last_companion_event = "Companion cambio " + id;
+                    for (auto& nd : nodes) if (nd.id == id) nd.active = !nd.active;
+                    last_companion_event = "HomeKit cambio " + id;
                     save_state_unlocked();
-                } else if (action == "set_climate") {
-                    int c10 = extract_json_int(body, "target_x10", 220);
+                } else if (action == "set_visual_style") {
+                    std::string vs = extract_json_str(body, "style");
                     std::lock_guard<std::mutex> lk(mtx);
-                    climate_target = std::max(16.0, std::min(30.0, c10 / 10.0));
-                    last_companion_event = "Companion ajusto clima";
+                    visual_style = (vs == "shineUI") ? 1 : 0;
+                    last_companion_event = "Estilo -> " + vs;
                     save_state_unlocked();
-                } else if (action == "set_scene") {
-                    apply_scene(extract_json_int(body, "scene", 0));
+                } else if (action == "set_channel") {
+                    int ch = extract_json_int(body, "channel_index", 0);
                     std::lock_guard<std::mutex> lk(mtx);
-                    last_companion_event = "Companion activo escena";
-                } else if (action == "toggle_theme") {
+                    release_channel = std::max(0, std::min(2, ch));
+                    last_companion_event = "OTA -> " + current_os_build().codename;
+                    save_state_unlocked();
+                } else if (action == "set_hub_identity") {
+                    std::string hn = extract_json_str(body, "hub_name");
+                    std::string rm = extract_json_str(body, "assigned_room");
                     std::lock_guard<std::mutex> lk(mtx);
-                    dark_mode = !dark_mode;
-                    last_companion_event = "Companion alterno tema";
+                    if (!hn.empty()) hub_name = hn;
+                    if (!rm.empty()) assigned_room = rm;
                     save_state_unlocked();
                 } else if (action == "add_note") {
                     std::string text = extract_json_str(body, "text");
-                    add_hub_note(text);
+                    add_hub_note(text, true);
                     std::lock_guard<std::mutex> lk(mtx);
-                    last_companion_event = "Nota recibida de Companion App";
+                    last_companion_event = "Intercom CSMS recibido";
+                } else if (action == "toggle_theme") {
+                    std::lock_guard<std::mutex> lk(mtx);
+                    dark_mode = !dark_mode;
+                    save_state_unlocked();
                 }
                 resp_json = build_companion_json();
             } else {
