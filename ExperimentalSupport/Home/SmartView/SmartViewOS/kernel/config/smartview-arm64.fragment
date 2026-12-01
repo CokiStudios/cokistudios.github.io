@@ -1,0 +1,38 @@
+# ==============================================================================
+# SmartView OS — ARM64 (aarch64) Hardware Profile
+# ES: Soporte para Raspberry Pi 4/5, CM4/CM5, Rockchip RK3566/RK3588 y paneles
+#     cuadrados DSI/DPI/SPI/HDMI (ej. HyperPixel 4.0 Square 720x720, Waveshare 4" 720x720)
+# EN: Support for Raspberry Pi 4/5, CM4/CM5, Rockchip SBCs & square DSI/DPI panels
+# ==============================================================================
+
+CONFIG_ARM64=y
+CONFIG_SMP=y
+CONFIG_NR_CPUS=16
+CONFIG_HZ_1000=y
+CONFIG_HZ=1000
+
+# Broadcom (Raspberry Pi 4 / 5 / Compute Module 4 & 5) & Rockchip SoCs
+CONFIG_ARCH_BCM=y
+CONFIG_ARCH_BCM2835=y
+CONFIG_ARCH_ROCKCHIP=y
+CONFIG_ARCH_MESON=y
+CONFIG_ARCH_SUNXI=y
+
+# MIPI-DSI / DPI / VC4 / V3D / Panfrost Square Panel & GPU Drivers
+CONFIG_DRM_VC4=m
+CONFIG_DRM_V3D=m
+CONFIG_DRM_PANFROST=m
+CONFIG_DRM_ROCKCHIP=m
+CONFIG_DRM_MIPI_DSI=y
+CONFIG_DRM_PANEL_SITRONIX_ST7701=m
+CONFIG_DRM_PANEL_ILITEK_ILI9881C=m
+CONFIG_DRM_PANEL_ORISETECH_OTM8009A=m
+
+# I2C / SPI / GPIO / PWM Buses for Touch & Home Hub Sensors
+CONFIG_I2C_BCM2835=y
+CONFIG_I2C_RK3X=y
+CONFIG_SPI_BCM2835=y
+CONFIG_PWM_BCM2835=y
+CONFIG_PWM_ROCKCHIP=y
+CONFIG_MMC_SDHCI_IPROC=y
+CONFIG_BRCMFMAC=m

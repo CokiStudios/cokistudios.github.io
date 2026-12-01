@@ -1,0 +1,29 @@
+# ==============================================================================
+# SmartView OS — x86_64 Hardware Profile
+# ES: Soporte para mini-PCs, tablets x86, terminales táctiles HDMI/USB-C y pruebas VM
+# EN: Support for mini-PCs, x86 tablets, HDMI/USB-C touch panels & QEMU/VM testing
+# ==============================================================================
+
+CONFIG_64BIT=y
+CONFIG_X86_64=y
+CONFIG_SMP=y
+CONFIG_HZ_1000=y
+CONFIG_HZ=1000
+CONFIG_EFI=y
+CONFIG_EFI_STUB=y
+
+# Intel / AMD / Virtio GPU + KMS + Touchscreen HID
+CONFIG_DRM_AMDGPU=m
+CONFIG_DRM_I915=m
+CONFIG_DRM_XE=m
+CONFIG_DRM_VIRTIO_GPU=m
+CONFIG_INTEL_ISH_HID=m
+CONFIG_AMD_SFH_HID=m
+CONFIG_PINCTRL_AMD=y
+CONFIG_PINCTRL_INTEL=y
+
+# Wi-Fi 6 / Bluetooth for x86_64 Mini-PCs & Laptops
+CONFIG_IWLWIFI=m
+CONFIG_RTW89=m
+CONFIG_MT7921E=m
+CONFIG_ATH11K=m

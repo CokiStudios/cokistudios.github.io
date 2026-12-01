@@ -1,0 +1,46 @@
+--- a/fs/proc/Makefile	2026-12-01 16:30:58
++++ b/fs/proc/Makefile	2026-12-01 16:30:58
+@@ -36,3 +36,4 @@
+ proc-$(CONFIG_PRINTK)	+= kmsg.o
+ proc-$(CONFIG_PROC_PAGE_MONITOR)	+= page.o
+ proc-$(CONFIG_BOOT_CONFIG)	+= bootconfig.o
++proc-$(CONFIG_SMARTVIEW_TOUCH_HUB)	+= smartview_touch.o
+--- /dev/null
++++ b/fs/proc/smartview_touch.c	2026-12-01 16:30:58
+@@ -0,0 +1,36 @@
++// SPDX-License-Identifier: GPL-2.0
++/*
++ * ES: Telemetria en vivo del kernel tactil de SmartView OS (/proc/smartview_touch)
++ * EN: SmartView OS Touchscreen Home Hub Live Kernel Telemetry (/proc/smartview_touch)
++ * Coki Studios — Home / SmartView
++ */
++#include <linux/fs.h>
++#include <linux/init.h>
++#include <linux/kernel.h>
++#include <linux/param.h>
++#include <linux/proc_fs.h>
++#include <linux/seq_file.h>
++#include <linux/utsname.h>
++#include "internal.h"
++
++static int smartview_touch_proc_show(struct seq_file *m, void *v)
++{
++	seq_puts(m, "Kernel: SmartViewTouch\n");
++	seq_puts(m, "OS: SmartView OS (Coki Studios Home Hub)\n");
++	seq_printf(m, "Release: %s\n", utsname()->release);
++	seq_printf(m, "Arch: %s\n", utsname()->machine);
++	seq_puts(m, "FormFactor: Square 1:1 Touch Hub\n");
++	seq_puts(m, "CompanionBridge: ready\n");
++	return 0;
++}
++
++static int __init proc_smartview_touch_init(void)
++{
++	struct proc_dir_entry *pde;
++
++	pde = proc_create_single("smartview_touch", 0444, NULL, smartview_touch_proc_show);
++	if (pde)
++		pde_make_permanent(pde);
++	return 0;
++}
++fs_initcall(proc_smartview_touch_init);

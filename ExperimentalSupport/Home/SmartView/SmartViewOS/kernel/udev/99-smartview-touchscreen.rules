@@ -1,0 +1,18 @@
+# ==============================================================================
+# SmartView OS — Touchscreen, Backlight & Home Hub Sensor udev Rules (ES/EN)
+# /etc/udev/rules.d/99-smartview-touchscreen.rules
+# ==============================================================================
+
+# 1. Tag all capacitive touchscreens for direct non-root access by group 'input'/'video'
+SUBSYSTEM=="input", KERNEL=="event*", ENV{ID_INPUT_TOUCHSCREEN}=="1", MODE="0660", GROUP="input", TAG+="uaccess", ENV{SMARTVIEW_TOUCH}="1", ENV{LIBINPUT_CALIBRATION_MATRIX}="1 0 0 0 1 0"
+
+# 2. Enable tap-to-wake (power/wakeup) on USB & I2C capacitive touch controllers
+ACTION=="add|change", SUBSYSTEM=="usb", ATTR{bInterfaceClass}=="03", TEST=="power/wakeup", ATTR{power/wakeup}="enabled"
+ACTION=="add|change", SUBSYSTEM=="i2c", DRIVERS=="i2c_hid_acpi|i2c_hid_of|Goodix-TS|edt_ft5x06|ili210x", TEST=="power/wakeup", ATTR{power/wakeup}="enabled"
+
+# 3. Allow SmartView OS Shell direct hardware backlight brightness control without sudo
+ACTION=="add", SUBSYSTEM=="backlight", RUN+="/bin/chgrp video /sys/class/backlight/%k/brightness", RUN+="/bin/chmod g+w /sys/class/backlight/%k/brightness"
+
+# 4. Direct Framebuffer & DRM KMS access for SmartView OS Shell
+SUBSYSTEM=="graphics", KERNEL=="fb[0-9]*", MODE="0660", GROUP="video"
+SUBSYSTEM=="drm", KERNEL=="card[0-9]*", MODE="0660", GROUP="video"

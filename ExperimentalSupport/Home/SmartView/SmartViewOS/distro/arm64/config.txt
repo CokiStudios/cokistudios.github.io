@@ -1,0 +1,28 @@
+# ==============================================================================
+# SmartView OS — ARM64 Boot Configuration (Raspberry Pi 4 / 5 / CM4 / CM5)
+# ES: Configuracion lista para paneles tactiles cuadrados 1:1 (720x720 / 800x800)
+# EN: Ready-to-boot config for 1:1 square capacitive panels (720x720 / 800x800)
+# ==============================================================================
+
+arm_64bit=1
+kernel=Image
+disable_overscan=1
+disable_splash=1
+
+# KMS + V3D Hardware Graphics + Multi-Touch I2C
+dtoverlay=vc4-kms-v3d
+dtparam=i2c_arm=on
+dtparam=spi=on
+dtparam=audio=on
+
+# Default HDMI 1:1 Square Timing (720x720 @ 60Hz custom CVT)
+hdmi_force_hotplug=1
+hdmi_group=2
+hdmi_mode=87
+hdmi_cvt=720 720 60 6 0 0 0
+
+# Uncomment if using Pimoroni HyperPixel 4.0 Square (720x720 Capacitive):
+# dtoverlay=vc4-kms-dpi-hyperpixel4sq
+
+# Uncomment if using Waveshare 4-inch DSI Square (720x720 Capacitive):
+# dtoverlay=vc4-kms-dsi-waveshare-panel,4_0_inchC

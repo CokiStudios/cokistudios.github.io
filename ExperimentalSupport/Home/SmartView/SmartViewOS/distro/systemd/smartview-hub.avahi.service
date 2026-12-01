@@ -1,0 +1,14 @@
+<?xml version="1.0" standalone='no'?><!--*-nxml-*-->
+<!DOCTYPE service-group SYSTEM "avahi-service.dtd">
+<!-- ES: Anuncio mDNS/Bonjour automático para UI SmartView Companion App (iOS) -->
+<!-- EN: Automatic mDNS/Bonjour service discovery for UI SmartView Companion App -->
+<service-group>
+  <name replace-wildcards="yes">SmartView Hub (%h)</name>
+  <service>
+    <type>_smartview._tcp</type>
+    <port>8765</port>
+    <txt-record>os=SmartViewOS</txt-record>
+    <txt-record>form=square_1x1</txt-record>
+    <txt-record>api=/api/v1/status</txt-record>
+  </service>
+</service-group>

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# ==============================================================================
+# SmartView OS — Boot Session Launcher (Wayland Cage / Gamescope / /dev/fb0)
+# ES: Inicia el shell táctil cuadrado en KMS/Wayland o directo en /dev/fb0
+# EN: Launches the square touch shell via KMS/Wayland or direct /dev/fb0
+# ==============================================================================
+set -euo pipefail
+
+BIN="/usr/local/bin/smartview-os"
+
+if command -v cage >/dev/null 2>&1 && [[ -e /dev/dri/card0 ]]; then
+  exec cage -s -d -- "${BIN}"
+elif command -v gamescope >/dev/null 2>&1 && [[ -e /dev/dri/card0 ]]; then
+  exec gamescope -W 720 -H 720 -r 60 -e -- "${BIN}"
+else
+  exec "${BIN}" --fb
+fi

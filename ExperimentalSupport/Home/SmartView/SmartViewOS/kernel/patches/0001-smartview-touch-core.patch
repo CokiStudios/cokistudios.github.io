@@ -1,0 +1,60 @@
+--- a/Makefile	2026-12-01 16:30:35
++++ b/Makefile	2026-12-01 16:30:35
+@@ -2,8 +2,8 @@
+ VERSION = 7
+ PATCHLEVEL = 3
+ SUBLEVEL = 5
+-EXTRAVERSION =
+-NAME = Baby Opossum Posse
++EXTRAVERSION = -SmartViewTouch
++NAME = SmartView Touch Hub Core
+ 
+ # *DOCUMENTATION*
+ # To see a list of typical targets execute "make help"
+--- a/init/Kconfig	2026-12-01 16:30:35
++++ b/init/Kconfig	2026-12-01 16:30:35
+@@ -2366,3 +2366,12 @@
+ # <asm/syscall_wrapper.h>.
+ config ARCH_HAS_SYSCALL_WRAPPER
+ 	def_bool n
++
++config SMARTVIEW_TOUCH_HUB
++	bool "SmartView OS Touchscreen Home Hub Tuning & Telemetry (ES/EN)"
++	default y
++	help
++	  ES: Habilita optimizaciones de baja latencia tactil para SmartView OS
++	  (Home Hub cuadrado de Coki Studios) en ARM64 y x86_64.
++	  EN: Enables low-latency capacitive touch scheduling defaults for
++	  Coki Studios SmartView OS Square Home Hub on ARM64 and x86_64.
+--- a/init/main.c	2026-12-01 16:30:35
++++ b/init/main.c	2026-12-01 16:30:35
+@@ -1006,6 +1006,9 @@
+ 	boot_cpu_init();
+ 	page_address_init();
+ 	pr_notice("%s", linux_banner);
++#ifdef CONFIG_SMARTVIEW_TOUCH_HUB
++	pr_notice("SmartView OS Touch Kernel (Coki Studios Home Hub) — Square Multi-Touch Core Ready\n");
++#endif
+ 	setup_arch(&command_line);
+ 	mm_core_init_early();
+ 	/* Static keys and static calls are needed by LSMs */
+--- a/kernel/sched/fair.c	2026-12-01 16:30:35
++++ b/kernel/sched/fair.c	2026-12-01 16:30:35
+@@ -82,10 +82,17 @@
+  *
+  * (default: 0.70 msec * (1 + ilog(ncpus)), units: nanoseconds)
+  */
++#ifdef CONFIG_SMARTVIEW_TOUCH_HUB
++unsigned int sysctl_sched_base_slice			= 450000ULL;
++static unsigned int normalized_sysctl_sched_base_slice	= 450000ULL;
++
++__read_mostly unsigned int sysctl_sched_migration_cost	= 250000UL;
++#else
+ unsigned int sysctl_sched_base_slice			= 700000ULL;
+ static unsigned int normalized_sysctl_sched_base_slice	= 700000ULL;
+ 
+ __read_mostly unsigned int sysctl_sched_migration_cost	= 500000UL;
++#endif
+ 
+ static int __init setup_sched_thermal_decay_shift(char *str)
+ {
