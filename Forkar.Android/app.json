@@ -1,0 +1,52 @@
+{
+  "expo": {
+    "name": "Forkar",
+    "slug": "forkar-android",
+    "version": "2.0.0",
+    "orientation": "default",
+    "scheme": "forkar",
+    "userInterfaceStyle": "automatic",
+    "newArchEnabled": true,
+    "platforms": ["android"],
+    "icon": "./assets/icon.png",
+    "android": {
+      "package": "com.cokistudios.forkar",
+      "versionCode": 20,
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/adaptive-icon.png",
+        "backgroundColor": "#0B0F19"
+      },
+      "permissions": [
+        "android.permission.CAMERA",
+        "android.permission.NFC",
+        "android.permission.VIBRATE"
+      ],
+      "intentFilters": [
+        {
+          "action": "VIEW",
+          "autoVerify": true,
+          "data": [
+            {
+              "scheme": "https",
+              "host": "cokistudios.com",
+              "pathPrefix": "/forkar"
+            },
+            {
+              "scheme": "forkar"
+            }
+          ],
+          "category": ["BROWSABLE", "DEFAULT"]
+        }
+      ]
+    },
+    "plugins": [
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Forkar utiliza la cámara para escanear códigos QR de estaciones y puntos verdes de Forkar Eco."
+        }
+      ],
+      "expo-secure-store"
+    ]
+  }
+}

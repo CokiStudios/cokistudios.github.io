@@ -283,26 +283,18 @@ public final class ForkarWatchSyncManager: NSObject, ObservableObject, WCSession
                     pointsEarned: addedPoints
                 )
                 
-                // Confirmar de vuelta al reloj con totales actualizados
+                // Confirmar de vuelta al reloj con totales actualizados y sincronizar Dynamic Island
                 self.syncEcoImpact(co2: currentCo2, points: currentPoints)
+                DynamicIslandEcoManager.shared.updateEcoLiveActivity(
+                    co2: currentCo2,
+                    pts: currentPoints,
+                    message: "Check-In desde Apple Watch"
+                )
             }
             
         case "request_sync":
             Task { @MainActor in
                 self.pushFullEcosystemSync()
-            }
-            
-        case "send_chat_message":
-            guard let text = payload["text"] as? String, !text.isEmpty else { return }
-            let roomIdStr = payload["room_id"] as? String ?? CSMSCanonicalRooms.communityGlobal
-            let defaultRoomUUID = UUID(uuidString: CSMSCanonicalRooms.communityGlobal) ?? UUID()
-            let roomUUID = UUID(uuidString: roomIdStr) ?? defaultRoomUUID
-            
-            Task { @MainActor in
-                _ = try? await SupabaseManager.shared.sendMessage(
-                    roomId: roomUUID,
-                    content: text
-                )
             }
             
         default:

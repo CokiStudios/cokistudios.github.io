@@ -327,7 +327,6 @@ struct ContentView: View {
     var body: some View {
         TabView {
             WatchEcoDashboardView()
-            WatchRoomsListView()
             WatchHardwareStatusView()
         }
         .tabViewStyle(.page)

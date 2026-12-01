@@ -15,6 +15,8 @@ keystore.properties
 
 # Node & Rust Build Outputs
 node_modules/
+**/node_modules/
+**/.expo/
 ruuping/target/
 .tmp_*
 sample_loop_projects/.tmp_*
@@ -43,6 +45,8 @@ Packages/
 !HiOP.Apple/Packages/
 !HiOP.Apple/HiOPApple.xcodeproj/
 !HiOP.Apple/HiOPApple.xcodeproj/project.pbxproj
+!CSMS.iOS/CSMS.xcodeproj/
+!CSMS.iOS/CSMS.xcodeproj/project.pbxproj
 
 # Coki AI Local MLX Artifacts (heavyweight venv, base models, LoRA weights, caches; matches dirs & symlinks)
 coki-ai/.venv

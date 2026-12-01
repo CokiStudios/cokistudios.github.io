@@ -464,7 +464,7 @@ public struct ForkarWatchPairingView: View {
                 stepRow(number: "1", text: "Mantén abierta la app Forkar en tu iPhone con sesión iniciada.")
                 stepRow(number: "2", text: "Abre 'Forkar for Watch' en tu Apple Watch.")
                 stepRow(number: "3", text: "Toca 'Vincular y Sincronizar Ahora' para autorizar el traspaso de datos reales.")
-                stepRow(number: "4", text: "Tu Apple Watch desbloqueará el Eco Hub, Puntos y Chats CSMS.")
+                stepRow(number: "4", text: "Tu Apple Watch desbloqueará el Eco Hub y Puntos Eco en tiempo real.")
             }
         }
         .padding(14)

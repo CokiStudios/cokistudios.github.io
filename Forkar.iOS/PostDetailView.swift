@@ -18,8 +18,7 @@ struct PostDetailView: View {
     @State private var showReportCommentDialog = false
     @State private var selectedCommentToReport: Comment? = nil
     @State private var showSuccessAlert = false
-    @State private var activeChatRoom: ChatRoom? = nil
-    @State private var isNavigatingToChat = false
+    @State private var showCSMSMissingAlert = false
     @State private var knownNames: [String] = []
     @State private var moderationAlertMessage: String? = nil
     @State private var showModerationAlert = false
@@ -365,21 +364,11 @@ struct PostDetailView: View {
             .frame(minWidth: 460, idealWidth: 500, maxWidth: 600, minHeight: 560, idealHeight: 640)
             #endif
         }
-        .background(
-            NavigationLink(
-                destination: Group {
-                    if let room = activeChatRoom {
-                        ChatRoomDetailView(room: room)
-                            .environmentObject(authManager)
-                    } else {
-                        EmptyView()
-                    }
-                },
-                isActive: $isNavigatingToChat
-            ) {
-                EmptyView()
-            }
-        )
+        .alert("Abrir CSMS", isPresented: $showCSMSMissingAlert) {
+            Button("Entendido", role: .cancel) {}
+        } message: {
+            Text("La mensajería cifrada CSMS ahora es una app independiente. Instala o abre CSMS para iniciar un mensaje directo.")
+        }
         .onAppear {
             likesCount = post.likes_count
             Task {
@@ -395,25 +384,35 @@ struct PostDetailView: View {
             return .systemAction
         })
     }
-    
-    private func startChat() {
-        Task {
-            do {
-                let room = try await authManager.getOrCreateDirectChat(
-                    with: post.user_id,
-                    targetUserName: post.author_name,
-                    targetUserAvatar: post.author_avatar
-                )
-                await MainActor.run {
-                    self.activeChatRoom = room
-                    self.isNavigatingToChat = true
-                }
-            } catch {
-                print("Error starting direct chat: \(error.localizedDescription)")
-            }
+
+    private func openInCSMS(userId: UUID?, name: String) {
+        var comps = URLComponents()
+        comps.scheme = "csms"
+        comps.host = "dm"
+        var items: [URLQueryItem] = [URLQueryItem(name: "name", value: name)]
+        if let userId = userId {
+            items.append(URLQueryItem(name: "userId", value: userId.uuidString.lowercased()))
         }
+        comps.queryItems = items
+        guard let csmsURL = comps.url else { return }
+
+        #if os(iOS)
+        if UIApplication.shared.canOpenURL(csmsURL) {
+            UIApplication.shared.open(csmsURL)
+        } else {
+            showCSMSMissingAlert = true
+        }
+        #elseif os(macOS)
+        if !NSWorkspace.shared.open(csmsURL) {
+            showCSMSMissingAlert = true
+        }
+        #endif
     }
-    
+
+    private func startChat() {
+        openInCSMS(userId: post.user_id, name: post.author_name)
+    }
+
     private func parseMentions(_ text: String) -> LocalizedStringKey {
         var formatted = text
         let sortedNames = knownNames.sorted { $0.count > $1.count }
@@ -424,7 +423,7 @@ struct PostDetailView: View {
                 formatted = formatted.replacingOccurrences(of: mentionTag, with: "[\(mentionTag)](mention:\(escapedName))")
             }
         }
-        
+
         let pattern = "@([a-zA-Z0-9_]+)"
         if let regex = try? NSRegularExpression(pattern: pattern, options: []) {
             let range = NSRange(formatted.startIndex..., in: formatted)
@@ -432,23 +431,10 @@ struct PostDetailView: View {
         }
         return LocalizedStringKey(formatted)
     }
-    
+
     private func openDirectChat(withUsername name: String) {
-        // First clean the username from URL escaping (e.g. %20 -> space)
         let cleanName = name.removingPercentEncoding ?? name
-        Task {
-            do {
-                if let target = try await authManager.findUserByName(name: cleanName) {
-                    let room = try await authManager.getOrCreateDirectChat(with: target.id, targetUserName: cleanName, targetUserAvatar: target.avatar)
-                    await MainActor.run {
-                        self.activeChatRoom = room
-                        self.isNavigatingToChat = true
-                    }
-                }
-            } catch {
-                print("Error opening direct chat from mention: \(error)")
-            }
-        }
+        openInCSMS(userId: nil, name: cleanName)
     }
     
     private func loadPostDetails() async {

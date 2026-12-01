@@ -3,7 +3,6 @@
 //  Forkar
 //
 //  iPhone Duo Adaptive Control Deck for Laptop & Folded Postures
-//  Complies with Apple developer.apple.com/iphone-duo guidelines.
 //
 
 import SwiftUI
@@ -13,11 +12,10 @@ struct DuoControlDeckView: View {
     @Binding var selectedTab: Int
     @ObservedObject var authManager: SupabaseManager
     @ObservedObject var duoManager = ForkarDuoManager.shared
-    
+    @Environment(\.openURL) private var openURL
+
     @State private var showPostComposer = false
-    @State private var showEcoScanner = false
-    @State private var showSimulatedHingeSheet = false
-    
+
     init(
         selectedItem: Binding<NavigationItem?>,
         selectedTab: Binding<Int>,
@@ -27,17 +25,15 @@ struct DuoControlDeckView: View {
         self._selectedTab = selectedTab
         self.authManager = authManager
     }
-    
+
     var body: some View {
         VStack(spacing: 12) {
-            // MARK: - Posture & Hardware Security Status Strip
             HStack(spacing: 10) {
-                // Posture Chip
                 HStack(spacing: 5) {
                     Image(systemName: "laptopcomputer")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(ForkarTheme.accent)
-                    
+
                     Text("iPhone Duo • Modo Laptop")
                         .font(.system(size: 11, weight: .bold))
                         .foregroundColor(ForkarTheme.text)
@@ -46,34 +42,32 @@ struct DuoControlDeckView: View {
                 .padding(.vertical, 5)
                 .background(ForkarTheme.accent.opacity(0.12))
                 .cornerRadius(8)
-                
+
                 Spacer()
-                
-                // Hardware E2EE Security Badge (SEP / T2 Indicator)
-                HStack(spacing: 5) {
-                    Image(systemName: "lock.shield.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundColor(.emerald)
-                    
-                    #if os(macOS)
-                    Text("T2/SEP E2EE Hardware")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.emerald)
-                    #else
-                    Text("Secure Enclave E2EE")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundColor(.emerald)
-                    #endif
+
+                Button(action: {
+                    if let url = URL(string: "csms://") {
+                        openURL(url)
+                    }
+                }) {
+                    HStack(spacing: 5) {
+                        Image(systemName: "bubble.left.and.bubble.right.fill")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.emerald)
+                        Text("Abrir CSMS")
+                            .font(.system(size: 10, weight: .bold))
+                            .foregroundColor(.emerald)
+                    }
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.emerald.opacity(0.15))
+                    .cornerRadius(6)
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.emerald.opacity(0.15))
-                .cornerRadius(6)
+                .buttonStyle(PlainButtonStyle())
             }
             .padding(.horizontal, 16)
             .padding(.top, 10)
-            
-            // MARK: - Contextual Quick Action Pad
+
             HStack(spacing: 12) {
                 switch selectedItem ?? .home {
                 case .home:
@@ -97,7 +91,7 @@ struct DuoControlDeckView: View {
                         CreatePostView()
                             .environmentObject(authManager)
                     }
-                    
+
                 case .eco:
                     HStack(spacing: 10) {
                         Button(action: {
@@ -115,20 +109,20 @@ struct DuoControlDeckView: View {
                             .background(Color.emerald)
                             .cornerRadius(12)
                         }
-                        
+
                         Button(action: {
                             let co2 = UserDefaults.standard.double(forKey: "forkar_co2_saved")
                             let pts = UserDefaults.standard.integer(forKey: "forkar_eco_points")
-                            DynamicIslandEcoManager.shared.startEcoLiveActivity(
+                            DynamicIslandEcoManager.shared.toggleEcoLiveActivity(
                                 co2: co2,
                                 pts: pts,
-                                userName: authManager.currentUser?.resolvedName ?? "CS Member"
+                                userName: authManager.currentUser?.resolvedName ?? "Miembro CS"
                             )
                         }) {
                             HStack(spacing: 6) {
                                 Image(systemName: "bolt.fill")
                                     .font(.system(size: 13, weight: .bold))
-                                Text("Live Activity")
+                                Text("Dynamic Island")
                                     .font(.system(size: 12, weight: .bold))
                             }
                             .foregroundColor(ForkarTheme.text)
@@ -139,29 +133,7 @@ struct DuoControlDeckView: View {
                             .overlay(RoundedRectangle(cornerRadius: 12).stroke(ForkarTheme.border, lineWidth: 1))
                         }
                     }
-                    
-                case .chats:
-                    HStack(spacing: 8) {
-                        HStack(spacing: 8) {
-                            Image(systemName: "lock.fill")
-                                .font(.system(size: 12))
-                                .foregroundColor(.emerald)
-                            Text("CSMS AES-256-GCM")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundColor(ForkarTheme.textSub)
-                        }
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 10)
-                        .background(ForkarTheme.card.opacity(0.6))
-                        .cornerRadius(10)
-                        
-                        Spacer()
-                        
-                        Text("Toca una sala arriba para abrir")
-                            .font(.system(size: 11, weight: .medium))
-                            .foregroundColor(ForkarTheme.textSub)
-                    }
-                    
+
                 case .profile:
                     HStack {
                         if let user = authManager.currentUser {
@@ -178,10 +150,9 @@ struct DuoControlDeckView: View {
                 }
             }
             .padding(.horizontal, 16)
-            
+
             Divider().background(ForkarTheme.border.opacity(0.4))
-            
-            // MARK: - Dual Screen Navigation Dock
+
             HStack(spacing: 12) {
                 ForEach(NavigationItem.allCases) { item in
                     let isSelected = (selectedItem == item)
@@ -193,7 +164,7 @@ struct DuoControlDeckView: View {
                             Image(systemName: item.icon)
                                 .font(.system(size: 18, weight: isSelected ? .bold : .regular))
                                 .foregroundColor(isSelected ? ForkarTheme.accent : ForkarTheme.textSub)
-                            
+
                             Text(item.rawValue)
                                 .font(.system(size: 11, weight: isSelected ? .bold : .medium))
                                 .foregroundColor(isSelected ? ForkarTheme.text : ForkarTheme.textSub)

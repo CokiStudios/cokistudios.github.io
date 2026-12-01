@@ -4,147 +4,213 @@ internal import Combine
 #if canImport(ActivityKit) && os(iOS)
 import ActivityKit
 import WidgetKit
+import UIKit
 
 // MARK: - Attributes struct for Dynamic Island & Lock Screen Live Activity (iOS 16.1+)
 @available(iOS 16.1, *)
-public struct ForkarEcoActivityAttributes: ActivityAttributes {
-    public struct ContentState: Codable, Hashable {
+nonisolated public struct ForkarEcoActivityAttributes: ActivityAttributes, Sendable {
+    nonisolated public struct ContentState: Codable, Hashable, Sendable {
         public var co2Saved: Double
         public var ecoPoints: Int
         public var statusMessage: String
         public var dailyGoalProgress: Double
         public var treesPreserved: Double
-        
+        public var lastUpdated: Date
+
+        enum CodingKeys: String, CodingKey {
+            case co2Saved
+            case ecoPoints
+            case statusMessage
+            case dailyGoalProgress
+            case treesPreserved
+            case lastUpdated
+        }
+
         public init(
             co2Saved: Double,
             ecoPoints: Int,
             statusMessage: String,
             dailyGoalProgress: Double = 0.65,
-            treesPreserved: Double? = nil
+            treesPreserved: Double? = nil,
+            lastUpdated: Date = Date()
         ) {
             self.co2Saved = co2Saved
             self.ecoPoints = ecoPoints
             self.statusMessage = statusMessage
             self.dailyGoalProgress = min(max(dailyGoalProgress, 0.05), 1.0)
             self.treesPreserved = treesPreserved ?? max(0.1, co2Saved / 21.77)
+            self.lastUpdated = lastUpdated
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.co2Saved = (try? container.decode(Double.self, forKey: .co2Saved)) ?? 0.0
+            self.ecoPoints = (try? container.decode(Int.self, forKey: .ecoPoints)) ?? 0
+            self.statusMessage = (try? container.decode(String.self, forKey: .statusMessage)) ?? "Monitoreo Eco Activo"
+            let rawProgress = (try? container.decode(Double.self, forKey: .dailyGoalProgress)) ?? 0.25
+            self.dailyGoalProgress = min(max(rawProgress, 0.05), 1.0)
+            self.treesPreserved = (try? container.decode(Double.self, forKey: .treesPreserved)) ?? max(0.1, self.co2Saved / 21.77)
+            self.lastUpdated = (try? container.decode(Date.self, forKey: .lastUpdated)) ?? Date()
         }
     }
-    
+
     public var userName: String
-    
+
     public init(userName: String) {
         self.userName = userName
     }
 }
 
-// MARK: - Dynamic Island Eco Manager (Pure Liquid Glass - iOS 16.1+)
+// MARK: - Dynamic Island Eco Manager (iOS 16.1+)
 @available(iOS 16.1, *)
+@MainActor
 class DynamicIslandEcoManager: ObservableObject {
     static let shared = DynamicIslandEcoManager()
-    
+
     @Published var isLiveActivityActive: Bool = false
+    @Published var lastStatusMessage: String? = nil
     private var currentActivity: Activity<ForkarEcoActivityAttributes>? = nil
-    
+    private var stateObservationTask: Task<Void, Never>? = nil
+
     init() {
-        checkActiveActivities()
+        syncWithSystemActivities()
     }
-    
-    private func checkActiveActivities() {
-        if let existing = Activity<ForkarEcoActivityAttributes>.activities.first(where: { $0.activityState == .active }) {
-            self.currentActivity = existing
+
+    func syncWithSystemActivities() {
+        if let active = Activity<ForkarEcoActivityAttributes>.activities.first(where: {
+            $0.activityState == .active || $0.activityState == .stale
+        }) {
+            self.currentActivity = active
             self.isLiveActivityActive = true
+            observeActivityState(active)
         } else {
+            self.currentActivity = nil
             self.isLiveActivityActive = false
         }
     }
-    
-    func startEcoLiveActivity(co2: Double, pts: Int, userName: String = "Usuario") {
-        guard ActivityAuthorizationInfo().areActivitiesEnabled else { return }
-        
-        // Si ya existe una Live Activity activa, solo la actualizamos
-        if let existing = Activity<ForkarEcoActivityAttributes>.activities.first(where: { $0.activityState == .active }) {
-            self.currentActivity = existing
-            DispatchQueue.main.async { self.isLiveActivityActive = true }
-            updateEcoLiveActivity(co2: co2, pts: pts)
+
+    private func observeActivityState(_ activity: Activity<ForkarEcoActivityAttributes>) {
+        stateObservationTask?.cancel()
+        stateObservationTask = Task { [weak self] in
+            for await state in activity.activityStateUpdates {
+                await MainActor.run {
+                    guard let self = self else { return }
+                    switch state {
+                    case .active, .stale:
+                        self.isLiveActivityActive = true
+                    case .ended, .dismissed:
+                        if self.currentActivity?.id == activity.id {
+                            self.currentActivity = nil
+                            self.isLiveActivityActive = false
+                        }
+                    @unknown default:
+                        break
+                    }
+                }
+            }
+        }
+    }
+
+    func startEcoLiveActivity(co2: Double, pts: Int, userName: String = "Miembro CS") {
+        let authInfo = ActivityAuthorizationInfo()
+        guard authInfo.areActivitiesEnabled else {
+            lastStatusMessage = "Activa 'Actividades en vivo' para Forkar en Ajustes de iOS."
+            isLiveActivityActive = false
             return
         }
-        
-        let attributes = ForkarEcoActivityAttributes(userName: userName)
+
+        // Si ya existe una Live Activity activa o stale, actualizarla directamente
+        if let existing = Activity<ForkarEcoActivityAttributes>.activities.first(where: {
+            $0.activityState == .active || $0.activityState == .stale
+        }) {
+            self.currentActivity = existing
+            self.isLiveActivityActive = true
+            observeActivityState(existing)
+            updateEcoLiveActivity(co2: co2, pts: pts, message: "Monitoreo Eco en Tiempo Real")
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
+            return
+        }
+
+        let cleanName = userName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "Miembro CS" : userName
+        let attributes = ForkarEcoActivityAttributes(userName: cleanName)
         let state = ForkarEcoActivityAttributes.ContentState(
             co2Saved: co2,
             ecoPoints: pts,
             statusMessage: "Monitoreo Eco en Tiempo Real",
-            dailyGoalProgress: min(1.0, max(0.15, co2 / 20.0))
+            dailyGoalProgress: min(1.0, max(0.15, co2 / 20.0)),
+            lastUpdated: Date()
         )
-        
+
         do {
             let staleDate = Calendar.current.date(byAdding: .hour, value: 4, to: Date())
             let content = ActivityContent(state: state, staleDate: staleDate)
-            currentActivity = try Activity.request(attributes: attributes, content: content, pushType: nil)
-            
-            DispatchQueue.main.async {
-                self.isLiveActivityActive = true
-            }
+            let activity = try Activity.request(attributes: attributes, content: content, pushType: nil)
+            self.currentActivity = activity
+            self.isLiveActivityActive = true
+            self.lastStatusMessage = nil
+            observeActivityState(activity)
+            UINotificationFeedbackGenerator().notificationOccurred(.success)
         } catch {
-            let errStr = String(describing: error)
-            if !errStr.contains("unsupportedTarget") && !errStr.contains("visibility") && !errStr.contains("denied") {
-                print("Error al iniciar Live Activity / Dynamic Island: \(error)")
-            }
+            self.isLiveActivityActive = false
+            self.lastStatusMessage = "No se pudo iniciar Dynamic Island: \(error.localizedDescription)"
+            print("DynamicIslandEcoManager error: \(error)")
         }
     }
-    
+
     func updateEcoLiveActivity(co2: Double, pts: Int, message: String = "Impacto Eco Actualizado") {
-        if currentActivity == nil || currentActivity?.activityState != .active {
-            currentActivity = Activity<ForkarEcoActivityAttributes>.activities.first(where: { $0.activityState == .active })
+        if currentActivity == nil || (currentActivity?.activityState != .active && currentActivity?.activityState != .stale) {
+            currentActivity = Activity<ForkarEcoActivityAttributes>.activities.first(where: {
+                $0.activityState == .active || $0.activityState == .stale
+            })
         }
-        
+
         guard let activity = currentActivity else { return }
-        
+
         Task {
             let updatedState = ForkarEcoActivityAttributes.ContentState(
                 co2Saved: co2,
                 ecoPoints: pts,
                 statusMessage: message,
-                dailyGoalProgress: min(1.0, max(0.15, co2 / 20.0))
+                dailyGoalProgress: min(1.0, max(0.15, co2 / 20.0)),
+                lastUpdated: Date()
             )
             let staleDate = Calendar.current.date(byAdding: .hour, value: 4, to: Date())
             let content = ActivityContent(state: updatedState, staleDate: staleDate)
             await activity.update(content)
-            
-            await MainActor.run {
-                self.isLiveActivityActive = true
-            }
+            self.isLiveActivityActive = true
         }
     }
-    
+
     func stopEcoLiveActivity(finalCo2: Double, finalPts: Int) {
-        if currentActivity == nil || currentActivity?.activityState != .active {
-            currentActivity = Activity<ForkarEcoActivityAttributes>.activities.first(where: { $0.activityState == .active })
-        }
-        
-        guard let activity = currentActivity else {
-            DispatchQueue.main.async { self.isLiveActivityActive = false }
+        let activities = Activity<ForkarEcoActivityAttributes>.activities
+        guard !activities.isEmpty else {
+            self.currentActivity = nil
+            self.isLiveActivityActive = false
             return
         }
-        
+
+        stateObservationTask?.cancel()
+        self.currentActivity = nil
+        self.isLiveActivityActive = false
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+
         Task {
             let finalState = ForkarEcoActivityAttributes.ContentState(
                 co2Saved: finalCo2,
                 ecoPoints: finalPts,
                 statusMessage: "Resumen Eco Guardado",
-                dailyGoalProgress: 1.0
+                dailyGoalProgress: 1.0,
+                lastUpdated: Date()
             )
             let content = ActivityContent(state: finalState, staleDate: nil)
-            await activity.end(content, dismissalPolicy: .immediate)
-            
-            await MainActor.run {
-                self.currentActivity = nil
-                self.isLiveActivityActive = false
+            for activity in activities {
+                await activity.end(content, dismissalPolicy: .immediate)
             }
         }
     }
-    
-    func toggleEcoLiveActivity(co2: Double, pts: Int, userName: String = "Usuario") {
+
+    func toggleEcoLiveActivity(co2: Double, pts: Int, userName: String = "Miembro CS") {
+        syncWithSystemActivities()
         if isLiveActivityActive {
             stopEcoLiveActivity(finalCo2: co2, finalPts: pts)
         } else {
@@ -157,10 +223,12 @@ class DynamicIslandEcoManager: ObservableObject {
 class DynamicIslandEcoManager: ObservableObject {
     static let shared = DynamicIslandEcoManager()
     @Published var isLiveActivityActive: Bool = false
-    
-    func startEcoLiveActivity(co2: Double, pts: Int, userName: String = "Usuario") {}
+    @Published var lastStatusMessage: String? = nil
+
+    func syncWithSystemActivities() {}
+    func startEcoLiveActivity(co2: Double, pts: Int, userName: String = "Miembro CS") {}
     func updateEcoLiveActivity(co2: Double, pts: Int, message: String = "Impacto Eco Actualizado") {}
     func stopEcoLiveActivity(finalCo2: Double, finalPts: Int) {}
-    func toggleEcoLiveActivity(co2: Double, pts: Int, userName: String = "Usuario") {}
+    func toggleEcoLiveActivity(co2: Double, pts: Int, userName: String = "Miembro CS") {}
 }
 #endif

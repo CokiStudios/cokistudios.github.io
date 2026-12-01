@@ -155,8 +155,12 @@ struct ForkarEcoView: View {
                                         islandManager.toggleEcoLiveActivity(
                                             co2: co2Saved,
                                             pts: ecoPoints,
-                                            userName: authManager.currentUser?.email?.components(separatedBy: "@").first?.capitalized ?? "Usuario"
+                                            userName: authManager.currentUser?.resolvedName ?? "Miembro CS"
                                         )
+                                        if let statusErr = islandManager.lastStatusMessage {
+                                            alertMessage = statusErr
+                                            showSuccessAlert = true
+                                        }
                                     }) {
                                         HStack(spacing: 6) {
                                             Image(systemName: islandManager.isLiveActivityActive ? "stop.circle.fill" : "capsule.portrait.fill")
@@ -399,6 +403,7 @@ struct ForkarEcoView: View {
                 showQRScanner = true
             }
             .onAppear {
+                islandManager.syncWithSystemActivities()
                 Task {
                     await refreshEcoImpactAsync()
                 }

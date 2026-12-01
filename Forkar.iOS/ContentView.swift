@@ -1,38 +1,34 @@
 import SwiftUI
 internal import Combine
 
-// MARK: - Navigation Items
+// MARK: - Navigation Items (Forkar Social + Eco Hub + Profile; CSMS vive como App independiente)
 enum NavigationItem: String, CaseIterable, Identifiable {
     case home = "Inicio"
     case eco = "Eco Hub"
-    case chats = "Chats"
     case profile = "Mi Perfil"
-    
+
     var id: String { rawValue }
-    
+
     var icon: String {
         switch self {
         case .home: return "house.fill"
         case .eco: return "leaf.fill"
-        case .chats: return "bubble.left.and.bubble.right.fill"
         case .profile: return "person.fill"
         }
     }
-    
+
     var tag: Int {
         switch self {
         case .home: return 0
         case .eco: return 1
-        case .chats: return 2
-        case .profile: return 3
+        case .profile: return 2
         }
     }
-    
+
     static func from(tag: Int) -> NavigationItem {
         switch tag {
         case 1: return .eco
-        case 2: return .chats
-        case 3: return .profile
+        case 2: return .profile
         default: return .home
         }
     }
@@ -41,31 +37,29 @@ enum NavigationItem: String, CaseIterable, Identifiable {
 // MARK: - Universal Content View
 struct ContentView: View {
     @StateObject private var authManager = SupabaseManager.shared
+    @Environment(\.openURL) private var openURL
     @State private var selectedTab = 0
     @State private var selectedItem: NavigationItem? = .home
     @AppStorage("hasCompletedSetupWizard") private var hasCompletedSetupWizard: Bool = false
     @State private var showInitialSetupWizard: Bool = false
-    
+
     init() {
         #if os(iOS)
-        // Customize UITabBar appearance for a modern premium dark feel on iPhone
         let appearance = UITabBarAppearance()
         appearance.configureWithOpaqueBackground()
         appearance.backgroundColor = UIColor(ForkarTheme.bg)
-        
-        // Active item color (Indigo)
+
         appearance.stackedLayoutAppearance.selected.iconColor = UIColor(ForkarTheme.accent)
         appearance.stackedLayoutAppearance.selected.titleTextAttributes = [.foregroundColor: UIColor(ForkarTheme.accent)]
-        
-        // Inactive item color (Gray)
+
         appearance.stackedLayoutAppearance.normal.iconColor = UIColor(ForkarTheme.textSub)
         appearance.stackedLayoutAppearance.normal.titleTextAttributes = [.foregroundColor: UIColor(ForkarTheme.textSub)]
-        
+
         UITabBar.appearance().standardAppearance = appearance
         UITabBar.appearance().scrollEdgeAppearance = appearance
         #endif
     }
-    
+
     #if os(macOS)
     var body: some View {
         macOSSplitLayout
@@ -92,7 +86,7 @@ struct ContentView: View {
     #else
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @ObservedObject private var duoManager = ForkarDuoManager.shared
-    
+
     var body: some View {
         GeometryReader { windowProxy in
             Group {
@@ -130,22 +124,19 @@ struct ContentView: View {
             handleQuickAction(action)
         }
     }
-    
-    // MARK: - iPhone Duo Folded / Laptop Posture Layout (Apple developer.apple.com/iphone-duo)
+
+    // MARK: - iPhone Duo Folded / Laptop Posture Layout
     private var duoFoldedArrangementLayout: some View {
         ForkarDuoArrangementView(style: .split) {
             ZStack {
                 ForkarTheme.bg.ignoresSafeArea()
-                
+
                 switch selectedItem ?? .home {
                 case .home:
                     HomeView()
                         .environmentObject(authManager)
                 case .eco:
                     ForkarEcoView()
-                        .environmentObject(authManager)
-                case .chats:
-                    ChatsView()
                         .environmentObject(authManager)
                 case .profile:
                     ProfileView()
@@ -161,29 +152,28 @@ struct ContentView: View {
         }
     }
     #endif
-    
+
     // MARK: - Desktop / Tablet Split View Layout (macOS, iPad, iPhone Duo unfolded)
     private var macOSSplitLayout: some View {
         NavigationSplitView {
             VStack(spacing: 0) {
-                // App Branding Header
                 HStack(spacing: 12) {
                     ZStack {
                         RoundedRectangle(cornerRadius: 9)
                             .fill(ForkarTheme.primaryGradient)
                             .frame(width: 32, height: 32)
                             .shadow(color: ForkarTheme.accent.opacity(0.4), radius: 6)
-                        
+
                         Text("F")
                             .font(.system(size: 18, weight: .black))
                             .foregroundColor(.white)
                     }
-                    
+
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Forkar")
                             .font(.system(size: 15, weight: .bold))
                             .foregroundColor(ForkarTheme.text)
-                        
+
                         HStack(spacing: 4) {
                             Circle()
                                 .fill(Color.emerald)
@@ -198,10 +188,9 @@ struct ContentView: View {
                 .padding(.horizontal, 16)
                 .padding(.top, 16)
                 .padding(.bottom, 12)
-                
+
                 Divider().background(ForkarTheme.border.opacity(0.5))
-                
-                // Sidebar Navigation List
+
                 List(selection: $selectedItem) {
                     Section {
                         ForEach(NavigationItem.allCases) { item in
@@ -211,13 +200,13 @@ struct ContentView: View {
                                         .font(.system(size: 15))
                                         .foregroundColor(selectedItem == item ? ForkarTheme.accent : ForkarTheme.textSub)
                                         .frame(width: 22)
-                                    
+
                                     Text(item.rawValue)
                                         .font(.system(size: 13, weight: selectedItem == item ? .bold : .medium))
                                         .foregroundColor(selectedItem == item ? ForkarTheme.text : ForkarTheme.textSub)
-                                    
+
                                     Spacer()
-                                    
+
                                     if item == .eco {
                                         let pts = UserDefaults.standard.integer(forKey: "forkar_eco_points")
                                         if pts > 0 {
@@ -241,25 +230,53 @@ struct ContentView: View {
                             .foregroundColor(ForkarTheme.textSub.opacity(0.7))
                             .tracking(1.2)
                     }
+
+                    Section {
+                        Button(action: {
+                            if let url = URL(string: "csms://") {
+                                openURL(url)
+                            }
+                        }) {
+                            HStack(spacing: 10) {
+                                Image(systemName: "bubble.left.and.bubble.right.fill")
+                                    .font(.system(size: 14))
+                                    .foregroundColor(ForkarTheme.accent)
+                                    .frame(width: 22)
+                                Text("Abrir CSMS")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .foregroundColor(ForkarTheme.text)
+                                Spacer()
+                                Image(systemName: "arrow.up.right")
+                                    .font(.system(size: 10, weight: .bold))
+                                    .foregroundColor(ForkarTheme.textSub)
+                            }
+                            .padding(.vertical, 4)
+                        }
+                        .buttonStyle(PlainButtonStyle())
+                    } header: {
+                        Text("ECOSISTEMA CS")
+                            .font(.system(size: 10, weight: .black))
+                            .foregroundColor(ForkarTheme.textSub.opacity(0.7))
+                            .tracking(1.2)
+                    }
                 }
                 .listStyle(.sidebar)
-                
+
                 Spacer()
-                
+
                 Divider().background(ForkarTheme.border.opacity(0.5))
-                
-                // Sidebar User Profile Footer
+
                 if let user = authManager.currentUser {
                     HStack(spacing: 10) {
                         CircleAvatarPlaceholder(initials: user.initials)
                             .frame(width: 32, height: 32)
-                        
+
                         VStack(alignment: .leading, spacing: 2) {
                             Text(user.resolvedName)
                                 .font(.system(size: 12, weight: .semibold))
                                 .foregroundColor(ForkarTheme.text)
                                 .lineLimit(1)
-                            
+
                             Text(user.email ?? "")
                                 .font(.system(size: 10))
                                 .foregroundColor(ForkarTheme.textSub)
@@ -277,16 +294,13 @@ struct ContentView: View {
         } detail: {
             ZStack {
                 ForkarTheme.bg.ignoresSafeArea()
-                
+
                 switch selectedItem ?? .home {
                 case .home:
                     HomeView()
                         .environmentObject(authManager)
                 case .eco:
                     ForkarEcoView()
-                        .environmentObject(authManager)
-                case .chats:
-                    ChatsView()
                         .environmentObject(authManager)
                 case .profile:
                     ProfileView()
@@ -295,7 +309,7 @@ struct ContentView: View {
             }
         }
     }
-    
+
     // MARK: - Mobile Tab Layout (iPhone Portrait)
     private var iOSTabLayout: some View {
         TabView(selection: $selectedTab) {
@@ -305,27 +319,20 @@ struct ContentView: View {
                     Label("Inicio", systemImage: "house.fill")
                 }
                 .tag(0)
-            
+
             ForkarEcoView()
                 .environmentObject(authManager)
                 .tabItem {
                     Label("Eco Hub", systemImage: "leaf.fill")
                 }
                 .tag(1)
-            
-            ChatsView()
-                .environmentObject(authManager)
-                .tabItem {
-                    Label("Chats", systemImage: "bubble.left.and.bubble.right.fill")
-                }
-                .tag(2)
-            
+
             ProfileView()
                 .environmentObject(authManager)
                 .tabItem {
                     Label("Mi Perfil", systemImage: "person.fill")
                 }
-                .tag(3)
+                .tag(2)
         }
         .onChange(of: selectedTab) { newTag in
             selectedItem = NavigationItem.from(tag: newTag)
@@ -336,7 +343,7 @@ struct ContentView: View {
             }
         }
     }
-    
+
     // MARK: - Dynamic Island & Quick Actions Handling
     private func handleQuickAction(_ action: String?) {
         guard let action = action else { return }
@@ -355,7 +362,7 @@ struct ContentView: View {
             DynamicIslandEcoManager.shared.startEcoLiveActivity(
                 co2: co2,
                 pts: pts,
-                userName: authManager.currentUser?.resolvedName ?? "CS Member"
+                userName: authManager.currentUser?.resolvedName ?? "Miembro CS"
             )
         case "com.cokistudios.forkar.ecohub":
             selectedTab = 1
@@ -365,7 +372,7 @@ struct ContentView: View {
         }
         QuickActionManager.shared.actionType = nil
     }
-    
+
     private func handleDynamicIslandDeepLink(_ url: URL) {
         if url.scheme == "forkar" {
             if url.host == "ecoscan" {
@@ -382,7 +389,7 @@ struct ContentView: View {
                 DynamicIslandEcoManager.shared.startEcoLiveActivity(
                     co2: co2,
                     pts: pts,
-                    userName: authManager.currentUser?.resolvedName ?? "CS Member"
+                    userName: authManager.currentUser?.resolvedName ?? "Miembro CS"
                 )
             } else if url.host == "app" {
                 selectedTab = 0

@@ -15,10 +15,18 @@
 	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
+	<key>LSApplicationQueriesSchemes</key>
+	<array>
+		<string>csms</string>
+	</array>
 	<key>LSMinimumSystemVersion</key>
 	<string>17.0</string>
 	<key>MinimumOSVersion</key>
 	<string>17.0</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
+	<key>NSSupportsLiveActivitiesFrequentUpdates</key>
+	<true/>
 	<key>UIApplicationShortcutItems</key>
 	<array>
 		<dict>
