@@ -140,7 +140,7 @@ class SupabaseManager: ObservableObject {
     static let moderationSupportURL = URL(string: "https://cokistudios.com/moderation.html")!
     
     let baseURL = "https://cmkumxprmmhuinxfppxl.supabase.co"
-    let anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNta3VteHBybW1odWlueGZwcHhsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0OTkxNzEsImV4cCI6MjA5MzA3NTE3MX0.BNbSSxoObXMGpyin4-3udSM6ricoTO57Zaade5dTfxQ"
+    let anonKey = "sb_publishable_DTeo6ttcqArlWidsQPN46g_Xl2yhD59"
     let logtoEndpoint = "https://lz8zq0.logto.app"
     let logtoAppId = "hpfvd713gykmase1zikrz"
     let logtoRedirectURI = "forkar://auth-callback"
@@ -232,9 +232,9 @@ class SupabaseManager: ObservableObject {
         request.httpMethod = method
         request.setValue(anonKey, forHTTPHeaderField: "apikey")
         
-        if let token = sessionToken {
+        if let token = sessionToken, !token.hasPrefix("sb_publishable_") {
             request.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
-        } else {
+        } else if !anonKey.hasPrefix("sb_") {
             request.setValue("Bearer \(anonKey)", forHTTPHeaderField: "Authorization")
         }
         

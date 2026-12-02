@@ -14,7 +14,7 @@ const LOGTO_WEB_APP_ID = "ys4w316cm3gankto8ey9l";
 const LOGTO_APPLE_APP_ID = "hpfvd713gykmase1zikrz";
 
 const DEFAULT_SUPABASE_URL = "https://cmkumxprmmhuinxfppxl.supabase.co";
-const DEFAULT_SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNta3VteHBybW1odWlueGZwcHhsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0OTkxNzEsImV4cCI6MjA5MzA3NTE3MX0.BNbSSxoObXMGpyin4-3udSM6ricoTO57Zaade5dTfxQ";
+const DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_DTeo6ttcqArlWidsQPN46g_Xl2yhD59";
 
 // Namespace UUID for deterministic RFC 4122 UUIDv5 fallback when admin provisioning is unavailable
 const CSID_UUID_NAMESPACE = "6ba7b810-9dad-11d1-80b4-00c04fd430c8";
@@ -248,11 +248,13 @@ async function resolveAndMintSupabaseSession({ logtoSub, email, fullName, avatar
   let resolvedUuid = null;
   let nativeSession = null;
 
-  // 1. If Service Role is available, resolve/link permanent Supabase UUID cleanly
+  // 1. If Service Role / Secret Key (sb_secret_... or eyJ...) is available, resolve/link permanent Supabase UUID cleanly
   if (serviceRoleKey) {
+    const isOpaqueSecretKey = serviceRoleKey.startsWith("sb_secret_");
     const adminHeaders = {
       apikey: serviceRoleKey,
-      Authorization: `Bearer ${serviceRoleKey}`,
+      ...(isOpaqueSecretKey ? {} : { Authorization: `Bearer ${serviceRoleKey}` }),
+      "User-Agent": "CokiStudios-CSID-EdgeBridge/2.0",
       "Content-Type": "application/json"
     };
 
@@ -350,7 +352,7 @@ async function resolveAndMintSupabaseSession({ logtoSub, email, fullName, avatar
       {
         headers: {
           apikey: supabaseAnonKey,
-          Authorization: `Bearer ${supabaseAnonKey}`
+          ...(supabaseAnonKey.startsWith("sb_") ? {} : { Authorization: `Bearer ${supabaseAnonKey}` })
         }
       }
     ).catch(() => null);

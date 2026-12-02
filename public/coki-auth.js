@@ -8,7 +8,7 @@ import { setCookie, getCookie, deleteCookie, setCookieJSON, getCookieJSON, getBr
 
 //  CONFIGURACIÓN SUPABASE & LOGTO CS ID BRIDGE
 const SUPABASE_URL = 'https://cmkumxprmmhuinxfppxl.supabase.co';
-const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNta3VteHBybW1odWlueGZwcHhsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0OTkxNzEsImV4cCI6MjA5MzA3NTE3MX0.BNbSSxoObXMGpyin4-3udSM6ricoTO57Zaade5dTfxQ';
+const SUPABASE_ANON_KEY = 'sb_publishable_DTeo6ttcqArlWidsQPN46g_Xl2yhD59';
 
 const LOGTO_CONFIG = {
     endpoint: 'https://lz8zq0.logto.app',
@@ -70,7 +70,7 @@ const customSupabaseFetch = async (input, init = {}) => {
         if (bridgeJwt) {
             const headers = new Headers(init.headers || (typeof input !== 'string' ? input.headers : undefined) || {});
             const currentAuth = headers.get('Authorization') || '';
-            if (!currentAuth || currentAuth === `Bearer ${SUPABASE_ANON_KEY}`) {
+            if (!currentAuth || currentAuth === `Bearer ${SUPABASE_ANON_KEY}` || currentAuth.startsWith('Bearer sb_publishable_')) {
                 headers.set('Authorization', `Bearer ${bridgeJwt}`);
             }
             return fetch(input, { ...init, headers });
