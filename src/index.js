@@ -5,6 +5,7 @@
 
 import { connect } from 'cloudflare:sockets';
 import { handleMDMRequest } from './mdm.js';
+import { handleLogtoBridgeRequest } from './logto-bridge.js';
 
 const commonProfanities = new Set([
   "idiota", "idiotas", "estupido", "estupidos", "estúpido", "estúpida", "estupida", "estupidas",
@@ -3242,6 +3243,11 @@ export default {
       url.pathname === '/.well-known/com.apple.remotemanagement'
     ) {
       return handleMDMRequest(request, env, ctx);
+    }
+
+    // ── CS ID LOGTO <-> SUPABASE UUID BRIDGE ──
+    if (url.pathname === '/api/auth/logto-bridge' || url.pathname === '/api/auth/logto-config') {
+      return handleLogtoBridgeRequest(request, env, corsHeaders);
     }
 
     // ── SUBDOMINIO: developer.cokistudios.com ──

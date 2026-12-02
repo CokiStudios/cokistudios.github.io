@@ -70,6 +70,35 @@ struct LoginView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                         
                         if isRegistering {
+                            Button(action: {
+                                Task {
+                                    await handleOAuth(provider: "register")
+                                }
+                            }) {
+                                HStack(spacing: 10) {
+                                    Image(systemName: "shield.checkered")
+                                        .accessibilityHidden(true)
+                                    Text("Crear CS ID Universal")
+                                        .font(.system(size: 14, weight: .bold))
+                                }
+                                .foregroundColor(.white)
+                                .frame(maxWidth: .infinity)
+                                .padding(.vertical, 12)
+                                .background(ForkarTheme.primaryGradient)
+                                .cornerRadius(12)
+                            }
+                            .buttonStyle(PlainButtonStyle())
+                            .accessibilityLabel("Crear CS ID Universal")
+
+                            HStack {
+                                VStack { Divider().background(ForkarTheme.border) }
+                                Text("o registro clásico")
+                                    .font(.system(size: 12, weight: .semibold))
+                                    .foregroundColor(ForkarTheme.textMuted)
+                                    .padding(.horizontal, 4)
+                                VStack { Divider().background(ForkarTheme.border) }
+                            }
+
                             CustomTextField(
                                 icon: "person.fill",
                                 placeholder: "Nombre Completo",
@@ -82,7 +111,7 @@ struct LoginView: View {
                                 text: $company
                             )
                         } else {
-                            // OAuth Social Buttons (Sign in with Apple first per Apple Guideline 4.8, plus Google & GitHub)
+                            // OAuth Social & Universal CS ID Buttons (Sign in with Apple first per Apple Guideline 4.8)
                             VStack(spacing: 12) {
                                 Button(action: {
                                     Task {
@@ -103,6 +132,26 @@ struct LoginView: View {
                                 }
                                 .buttonStyle(PlainButtonStyle())
                                 .accessibilityLabel("Continuar con Apple")
+
+                                Button(action: {
+                                    Task {
+                                        await handleOAuth(provider: "logto")
+                                    }
+                                }) {
+                                    HStack(spacing: 10) {
+                                        Image(systemName: "shield.checkered")
+                                            .accessibilityHidden(true)
+                                        Text("Continuar con CS ID Universal")
+                                            .font(.system(size: 13, weight: .bold))
+                                    }
+                                    .foregroundColor(.white)
+                                    .frame(maxWidth: .infinity)
+                                    .padding(.vertical, 12)
+                                    .background(ForkarTheme.primaryGradient)
+                                    .cornerRadius(12)
+                                }
+                                .buttonStyle(PlainButtonStyle())
+                                .accessibilityLabel("Continuar con CS ID Universal")
 
                                 Button(action: {
                                     Task {

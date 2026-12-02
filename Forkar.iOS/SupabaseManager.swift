@@ -1,9 +1,12 @@
 import Foundation
 internal import Combine
 import AuthenticationServices
+import CryptoKit
 import Security
 #if canImport(UIKit)
 import UIKit
+#elseif canImport(AppKit)
+import AppKit
 #endif
 
 // MARK: - Keychain Secure Token Helper
@@ -55,6 +58,29 @@ struct SupabaseAuthResponse: Codable {
     let expires_in: Int
     let refresh_token: String
     let user: SupabaseUser
+}
+
+struct LogtoBridgeAuthResponse: Codable {
+    let success: Bool
+    let bridge_mode: String?
+    let warning: String?
+    let access_token: String?
+    let refresh_token: String?
+    let token_type: String?
+    let expires_in: Int?
+    let user: SupabaseUser?
+    let logto_sub: String?
+    let error: String?
+}
+
+struct LogtoOIDCTokenResponse: Codable {
+    let access_token: String?
+    let id_token: String?
+    let refresh_token: String?
+    let expires_in: Int?
+    let token_type: String?
+    let error: String?
+    let error_description: String?
 }
 
 struct SupabaseUser: Codable, Identifiable {
@@ -115,6 +141,11 @@ class SupabaseManager: ObservableObject {
     
     let baseURL = "https://cmkumxprmmhuinxfppxl.supabase.co"
     let anonKey = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNta3VteHBybW1odWlueGZwcHhsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0OTkxNzEsImV4cCI6MjA5MzA3NTE3MX0.BNbSSxoObXMGpyin4-3udSM6ricoTO57Zaade5dTfxQ"
+    let logtoEndpoint = "https://lz8zq0.logto.app"
+    let logtoAppId = "hpfvd713gykmase1zikrz"
+    let logtoRedirectURI = "forkar://auth-callback"
+    let logtoBridgeURL = URL(string: "https://cokistudios.com/api/auth/logto-bridge")!
+    private var activeWebAuthSession: ASWebAuthenticationSession? = nil
     
     @Published var blockedUserIds: Set<UUID> = [] {
         didSet {
@@ -179,10 +210,13 @@ class SupabaseManager: ObservableObject {
             self.currentUser = try? JSONDecoder().decode(SupabaseUser.self, from: data)
         }
         
-        // 2. Verificar restauración automática mediante Device Hash si la sesión local expiró
+        // 2. Verificar restauración automática mediante Refresh Token de Logto o Device Hash si la sesión local expiró
         if self.sessionToken == nil {
             Task {
-                await self.restoreSessionFromDeviceHash()
+                let refreshedLogto = await self.refreshLogtoSessionIfNeeded()
+                if !refreshedLogto {
+                    await self.restoreSessionFromDeviceHash()
+                }
             }
         }
     }
@@ -223,9 +257,12 @@ class SupabaseManager: ObservableObject {
                 let msg = errorObj["message"] as? String ?? errorObj["msg"] as? String ?? errorObj["error_description"] as? String ?? "HTTP Error \(httpResponse.statusCode)"
                 
                 if httpResponse.statusCode == 401 || msg.lowercased().contains("jwt") {
-                    self.logout()
                     Task {
-                        await self.restoreSessionFromDeviceHash()
+                        let refreshed = await self.refreshLogtoSessionIfNeeded()
+                        if !refreshed {
+                            self.logout()
+                            await self.restoreSessionFromDeviceHash()
+                        }
                     }
                 }
                 
@@ -233,9 +270,12 @@ class SupabaseManager: ObservableObject {
             }
             
             if httpResponse.statusCode == 401 {
-                self.logout()
                 Task {
-                    await self.restoreSessionFromDeviceHash()
+                    let refreshed = await self.refreshLogtoSessionIfNeeded()
+                    if !refreshed {
+                        self.logout()
+                        await self.restoreSessionFromDeviceHash()
+                    }
                 }
             }
             throw NSError(domain: "SupabaseManager", code: httpResponse.statusCode, userInfo: [NSLocalizedDescriptionKey: "Request failed with status code \(httpResponse.statusCode)"])
@@ -396,6 +436,8 @@ class SupabaseManager: ObservableObject {
             self.currentUser = nil
             self.sessionToken = nil
             ForkarKeychainHelper.delete(account: "supabase_session_token")
+            ForkarKeychainHelper.delete(account: "logto_refresh_token")
+            ForkarKeychainHelper.delete(account: "logto_id_token")
             UserDefaults.standard.removeObject(forKey: "supabase_session_token")
             UserDefaults.standard.removeObject(forKey: "supabase_current_user")
         }
@@ -452,6 +494,8 @@ class SupabaseManager: ObservableObject {
 
         // 5. Purgar credenciales seguras (Keychain), caché local y rotar el Device Hash
         ForkarKeychainHelper.delete(account: "supabase_session_token")
+        ForkarKeychainHelper.delete(account: "logto_refresh_token")
+        ForkarKeychainHelper.delete(account: "logto_id_token")
         let freshDeviceHash = UUID().uuidString.replacingOccurrences(of: "-", with: "") + UUID().uuidString.prefix(8)
         UserDefaults.standard.set(String(freshDeviceHash), forKey: "forkar_device_hash")
         UserDefaults.standard.removeObject(forKey: "supabase_session_token")
@@ -746,14 +790,250 @@ class SupabaseManager: ObservableObject {
         }
     }
     
-    // MARK: - OAuth API
+    // MARK: - CS ID Logto OIDC PKCE + Worker Bridge API
+    private static func base64URLEncode(_ data: Data) -> String {
+        data.base64EncodedString()
+            .replacingOccurrences(of: "+", with: "-")
+            .replacingOccurrences(of: "/", with: "_")
+            .replacingOccurrences(of: "=", with: "")
+    }
+
+    private static func randomSecureBytes(count: Int) -> Data {
+        var bytes = [UInt8](repeating: 0, count: count)
+        let status = SecRandomCopyBytes(kSecRandomDefault, count, &bytes)
+        if status == errSecSuccess {
+            return Data(bytes)
+        }
+        return Data((0..<count).map { _ in UInt8.random(in: 0...255) })
+    }
+
+    private static func formURLEncodedData(_ fields: [(String, String)]) -> Data {
+        var allowed = CharacterSet.alphanumerics
+        allowed.insert(charactersIn: "-._~")
+        let encoded = fields.map { key, value in
+            let k = key.addingPercentEncoding(withAllowedCharacters: allowed) ?? key
+            let v = value.addingPercentEncoding(withAllowedCharacters: allowed) ?? value
+            return "\(k)=\(v)"
+        }.joined(separator: "&")
+        return Data(encoded.utf8)
+    }
+
+    @MainActor
+    func signInWithLogto(directSignIn: String? = nil, firstScreen: String? = nil, loginHint: String? = nil) async throws {
+        let codeVerifier = Self.base64URLEncode(Self.randomSecureBytes(count: 32))
+        let challengeDigest = SHA256.hash(data: Data(codeVerifier.utf8))
+        let codeChallenge = Self.base64URLEncode(Data(challengeDigest))
+        let expectedState = Self.base64URLEncode(Self.randomSecureBytes(count: 18))
+
+        var authComponents = URLComponents(string: "\(logtoEndpoint)/oidc/auth")!
+        var queryItems: [URLQueryItem] = [
+            URLQueryItem(name: "client_id", value: logtoAppId),
+            URLQueryItem(name: "redirect_uri", value: logtoRedirectURI),
+            URLQueryItem(name: "response_type", value: "code"),
+            URLQueryItem(name: "scope", value: "openid profile email offline_access"),
+            URLQueryItem(name: "code_challenge", value: codeChallenge),
+            URLQueryItem(name: "code_challenge_method", value: "S256"),
+            URLQueryItem(name: "state", value: expectedState),
+            URLQueryItem(name: "prompt", value: "consent")
+        ]
+        if let direct = directSignIn, !direct.isEmpty {
+            queryItems.append(URLQueryItem(name: "direct_sign_in", value: direct))
+        }
+        if let screen = firstScreen, !screen.isEmpty {
+            queryItems.append(URLQueryItem(name: "first_screen", value: screen))
+        }
+        if let hint = loginHint?.trimmingCharacters(in: .whitespacesAndNewlines), !hint.isEmpty {
+            queryItems.append(URLQueryItem(name: "login_hint", value: hint))
+        }
+        authComponents.queryItems = queryItems
+
+        guard let authURL = authComponents.url else {
+            throw NSError(domain: "SupabaseManager", code: -1, userInfo: [NSLocalizedDescriptionKey: "URL de autorización CS ID inválida"])
+        }
+
+        let callbackURL: URL = try await withCheckedThrowingContinuation { continuation in
+            let session = ASWebAuthenticationSession(url: authURL, callbackURLScheme: "forkar") { [weak self] returnedURL, error in
+                self?.activeWebAuthSession = nil
+                if let error = error {
+                    continuation.resume(throwing: error)
+                    return
+                }
+                guard let returnedURL = returnedURL else {
+                    continuation.resume(throwing: NSError(domain: "SupabaseManager", code: -1, userInfo: [NSLocalizedDescriptionKey: "No se recibió respuesta de autenticación"]))
+                    return
+                }
+                continuation.resume(returning: returnedURL)
+            }
+            session.presentationContextProvider = PresentationAnchorProvider.shared
+            session.prefersEphemeralWebBrowserSession = false
+            self.activeWebAuthSession = session
+            session.start()
+        }
+
+        let callbackComponents = URLComponents(url: callbackURL, resolvingAgainstBaseURL: false)
+        let returnedItems = callbackComponents?.queryItems ?? []
+        let queryMap = Dictionary(uniqueKeysWithValues: returnedItems.compactMap { item -> (String, String)? in
+            guard let val = item.value else { return nil }
+            return (item.name, val)
+        })
+
+        if let oauthError = queryMap["error"] {
+            let desc = queryMap["error_description"] ?? oauthError
+            throw NSError(domain: "SupabaseManager", code: 401, userInfo: [NSLocalizedDescriptionKey: desc])
+        }
+
+        if let returnedState = queryMap["state"], returnedState != expectedState {
+            throw NSError(domain: "SupabaseManager", code: 401, userInfo: [NSLocalizedDescriptionKey: "Validación de seguridad OIDC fallida (state mismatch)"])
+        }
+
+        guard let authCode = queryMap["code"], !authCode.isEmpty else {
+            throw NSError(domain: "SupabaseManager", code: 401, userInfo: [NSLocalizedDescriptionKey: "No se recibió el código de autorización CS ID"])
+        }
+
+        // Exchange authorization code + PKCE verifier with Logto OIDC token endpoint
+        var tokenReq = URLRequest(url: URL(string: "\(logtoEndpoint)/oidc/token")!)
+        tokenReq.httpMethod = "POST"
+        tokenReq.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+        tokenReq.httpBody = Self.formURLEncodedData([
+            ("grant_type", "authorization_code"),
+            ("client_id", logtoAppId),
+            ("redirect_uri", logtoRedirectURI),
+            ("code", authCode),
+            ("code_verifier", codeVerifier)
+        ])
+
+        let (tokenData, tokenRes) = try await URLSession.shared.data(for: tokenReq)
+        let oidcTokens = try JSONDecoder().decode(LogtoOIDCTokenResponse.self, from: tokenData)
+        guard let tokenHttp = tokenRes as? HTTPURLResponse, (200...299).contains(tokenHttp.statusCode),
+              (oidcTokens.id_token != nil || oidcTokens.access_token != nil) else {
+            let errMsg = oidcTokens.error_description ?? oidcTokens.error ?? "Error al obtener credenciales de Logto"
+            throw NSError(domain: "SupabaseManager", code: 401, userInfo: [NSLocalizedDescriptionKey: errMsg])
+        }
+
+        try await completeLogtoBridgeExchange(
+            idToken: oidcTokens.id_token,
+            accessToken: oidcTokens.access_token,
+            refreshToken: oidcTokens.refresh_token
+        )
+    }
+
+    private func completeLogtoBridgeExchange(idToken: String?, accessToken: String?, refreshToken: String?) async throws {
+        var bridgeReq = URLRequest(url: logtoBridgeURL)
+        bridgeReq.httpMethod = "POST"
+        bridgeReq.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        bridgeReq.setValue("Forkar-Apple/\(Self.appVersion)", forHTTPHeaderField: "X-CS-Client")
+
+        let payload: [String: String] = [
+            "id_token": idToken ?? "",
+            "access_token": accessToken ?? ""
+        ]
+        bridgeReq.httpBody = try JSONSerialization.data(withJSONObject: payload)
+
+        let (bridgeData, bridgeRes) = try await URLSession.shared.data(for: bridgeReq)
+        let bridgeParsed = try JSONDecoder().decode(LogtoBridgeAuthResponse.self, from: bridgeData)
+
+        guard let bridgeHttp = bridgeRes as? HTTPURLResponse, (200...299).contains(bridgeHttp.statusCode),
+              bridgeParsed.success, let resolvedUser = bridgeParsed.user else {
+            let msg = bridgeParsed.error ?? "No se pudo sincronizar la sesión con el puente CS ID"
+            throw NSError(domain: "SupabaseManager", code: 401, userInfo: [NSLocalizedDescriptionKey: msg])
+        }
+
+        if let rt = refreshToken, !rt.isEmpty {
+            ForkarKeychainHelper.save(rt, account: "logto_refresh_token")
+        }
+        if let idt = idToken, !idt.isEmpty {
+            ForkarKeychainHelper.save(idt, account: "logto_id_token")
+        }
+
+        let effectiveToken = (bridgeParsed.access_token?.isEmpty == false)
+            ? bridgeParsed.access_token!
+            : (idToken ?? accessToken ?? anonKey)
+
+        await MainActor.run {
+            self.currentUser = resolvedUser
+            self.sessionToken = effectiveToken
+        }
+
+        if let userEmail = resolvedUser.email, !userEmail.isEmpty {
+            await bindDeviceHash(userId: resolvedUser.id, email: userEmail)
+        }
+
+        #if os(iOS)
+        let displayName = resolvedUser.resolvedName.isEmpty ? "Miembro CS" : resolvedUser.resolvedName
+        ForkarWatchSyncManager.shared.syncUserProfile(
+            name: displayName,
+            email: resolvedUser.email ?? "",
+            userId: resolvedUser.id.uuidString
+        )
+        #endif
+    }
+
+    func refreshLogtoSessionIfNeeded() async -> Bool {
+        guard let storedRefresh = ForkarKeychainHelper.read(account: "logto_refresh_token"), !storedRefresh.isEmpty else {
+            return false
+        }
+
+        do {
+            var tokenReq = URLRequest(url: URL(string: "\(logtoEndpoint)/oidc/token")!)
+            tokenReq.httpMethod = "POST"
+            tokenReq.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
+            tokenReq.httpBody = Self.formURLEncodedData([
+                ("grant_type", "refresh_token"),
+                ("client_id", logtoAppId),
+                ("refresh_token", storedRefresh)
+            ])
+
+            let (tokenData, tokenRes) = try await URLSession.shared.data(for: tokenReq)
+            guard let http = tokenRes as? HTTPURLResponse, (200...299).contains(http.statusCode) else {
+                ForkarKeychainHelper.delete(account: "logto_refresh_token")
+                return false
+            }
+
+            let oidcTokens = try JSONDecoder().decode(LogtoOIDCTokenResponse.self, from: tokenData)
+            let resolvedIdToken = oidcTokens.id_token ?? ForkarKeychainHelper.read(account: "logto_id_token")
+            try await completeLogtoBridgeExchange(
+                idToken: resolvedIdToken,
+                accessToken: oidcTokens.access_token,
+                refreshToken: oidcTokens.refresh_token ?? storedRefresh
+            )
+            return true
+        } catch {
+            return false
+        }
+    }
+
     @MainActor
     func signInWithOAuth(provider: String) async throws {
+        let normalized = provider.lowercased()
+        switch normalized {
+        case "logto", "csid":
+            try await signInWithLogto()
+            return
+        case "register":
+            try await signInWithLogto(firstScreen: "register")
+            return
+        case "apple":
+            try await signInWithLogto(directSignIn: "social:apple")
+            return
+        case "google":
+            try await signInWithLogto(directSignIn: "social:google")
+            return
+        case "github":
+            try await signInWithLogto(directSignIn: "social:github")
+            return
+        case "azure", "microsoft":
+            try await signInWithLogto(directSignIn: "social:azuread")
+            return
+        default:
+            break
+        }
+
         let authURL = URL(string: "\(baseURL)/auth/v1/authorize?provider=\(provider)&redirect_to=forkar://oauth")!
         let callbackScheme = "forkar"
         
         return try await withCheckedThrowingContinuation { continuation in
-            let session = ASWebAuthenticationSession(url: authURL, callbackURLScheme: callbackScheme) { callbackURL, error in
+            let session = ASWebAuthenticationSession(url: authURL, callbackURLScheme: callbackScheme) { [weak self] callbackURL, error in
+                self?.activeWebAuthSession = nil
                 if let error = error {
                     continuation.resume(throwing: error)
                     return
@@ -766,7 +1046,7 @@ class SupabaseManager: ObservableObject {
                 
                 Task {
                     do {
-                        try await self.handleOAuthCallback(url: callbackURL)
+                        try await self?.handleOAuthCallback(url: callbackURL)
                         continuation.resume()
                     } catch {
                         continuation.resume(throwing: error)
@@ -776,6 +1056,7 @@ class SupabaseManager: ObservableObject {
             
             session.presentationContextProvider = PresentationAnchorProvider.shared
             session.prefersEphemeralWebBrowserSession = false
+            self.activeWebAuthSession = session
             session.start()
         }
     }

@@ -6,9 +6,29 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { setCookie, getCookie, deleteCookie, setCookieJSON, getCookieJSON, getBrowserHash, regenerateBrowserHash } from './cookie-utils.js';
 
-//  CONFIGURACIÓN SUPABASE
+//  CONFIGURACIÓN SUPABASE & LOGTO CS ID BRIDGE
 const SUPABASE_URL = 'https://cmkumxprmmhuinxfppxl.supabase.co';
 const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImNta3VteHBybW1odWlueGZwcHhsIiwicm9sZSI6ImFub24iLCJpYXQiOjE3Nzc0OTkxNzEsImV4cCI6MjA5MzA3NTE3MX0.BNbSSxoObXMGpyin4-3udSM6ricoTO57Zaade5dTfxQ';
+
+const LOGTO_CONFIG = {
+    endpoint: 'https://lz8zq0.logto.app',
+    issuer: 'https://lz8zq0.logto.app/oidc',
+    authEndpoint: 'https://lz8zq0.logto.app/oidc/auth',
+    tokenEndpoint: 'https://lz8zq0.logto.app/oidc/token',
+    endSessionEndpoint: 'https://lz8zq0.logto.app/oidc/session/end',
+    appId: 'ys4w316cm3gankto8ey9l',
+    scopes: 'openid profile email offline_access'
+};
+
+function getLogtoBridgeEndpoint() {
+    if (typeof window !== 'undefined') {
+        const host = window.location.hostname;
+        if (host.endsWith('cokistudios.com') || host === 'localhost' || host === '127.0.0.1') {
+            return `${window.location.origin}/api/auth/logto-bridge`;
+        }
+    }
+    return 'https://cokistudios.com/api/auth/logto-bridge';
+}
 
 const authStorageAdapter = {
     getItem: (key) => {
@@ -32,15 +52,204 @@ const authStorageAdapter = {
     }
 };
 
+function getStoredBridgeToken() {
+    const token = authStorageAdapter.getItem('csid_logto_bridge_jwt');
+    const expRaw = authStorageAdapter.getItem('csid_logto_bridge_exp');
+    if (!token) return null;
+    if (expRaw && Number(expRaw) < Math.floor(Date.now() / 1000) + 30) {
+        return null;
+    }
+    return token;
+}
+
+const customSupabaseFetch = async (input, init = {}) => {
+    const reqUrl = typeof input === 'string' ? input : (input?.url || '');
+    const isDataApi = reqUrl.includes('/rest/v1/') || reqUrl.includes('/storage/v1/') || reqUrl.includes('/functions/v1/');
+    if (isDataApi) {
+        const bridgeJwt = getStoredBridgeToken();
+        if (bridgeJwt) {
+            const headers = new Headers(init.headers || (typeof input !== 'string' ? input.headers : undefined) || {});
+            const currentAuth = headers.get('Authorization') || '';
+            if (!currentAuth || currentAuth === `Bearer ${SUPABASE_ANON_KEY}`) {
+                headers.set('Authorization', `Bearer ${bridgeJwt}`);
+            }
+            return fetch(input, { ...init, headers });
+        }
+    }
+    return fetch(input, init);
+};
+
 const supabase = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
     auth: {
         storage: authStorageAdapter,
         autoRefreshToken: true,
         persistSession: true,
-        detectSessionInUrl: true,
+        detectSessionInUrl: false,
         flowType: 'pkce'
+    },
+    global: {
+        fetch: customSupabaseFetch
     }
 });
+
+// Sync Realtime auth token if a Logto bridge JWT is already stored
+try {
+    const initialBridgeJwt = getStoredBridgeToken();
+    if (initialBridgeJwt && supabase?.realtime) {
+        supabase.realtime.setAuth(initialBridgeJwt);
+    }
+} catch (_) {}
+
+// ─── LOGTO OIDC PKCE + WORKER BRIDGE HELPERS ───
+function bytesToBase64Url(bytes) {
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+async function createPkcePair() {
+    const verifierBytes = crypto.getRandomValues(new Uint8Array(32));
+    const verifier = bytesToBase64Url(verifierBytes);
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
+    const challenge = bytesToBase64Url(new Uint8Array(digest));
+    const state = bytesToBase64Url(crypto.getRandomValues(new Uint8Array(18)));
+    return { verifier, challenge, state };
+}
+
+async function loginWithLogto(options = {}) {
+    if (typeof window === 'undefined') return { success: false, error: 'Browser required' };
+    const { verifier, challenge, state } = await createPkcePair();
+    const redirectUri = options.redirectUri || `${window.location.origin}/oauth-callback.html`;
+    const postLoginRedirect = options.redirectAfter || new URLSearchParams(window.location.search).get('redirect') || '/dashboard.html';
+
+    const pkceState = { verifier, state, redirectUri, redirectAfter: postLoginRedirect, ts: Date.now() };
+    try { sessionStorage.setItem('csid_logto_pkce', JSON.stringify(pkceState)); } catch (_) {}
+    setCookieJSON('csid_logto_pkce', pkceState, { maxAge: 600 });
+    try { sessionStorage.setItem('coki_auth_redirect', postLoginRedirect); } catch (_) {}
+
+    const params = new URLSearchParams({
+        client_id: LOGTO_CONFIG.appId,
+        redirect_uri: redirectUri,
+        response_type: 'code',
+        scope: LOGTO_CONFIG.scopes,
+        code_challenge: challenge,
+        code_challenge_method: 'S256',
+        state: state,
+        prompt: options.prompt || 'consent'
+    });
+
+    if (options.firstScreen) params.set('first_screen', options.firstScreen);
+    if (options.directSignIn) params.set('direct_sign_in', options.directSignIn);
+    if (options.loginHint) params.set('login_hint', options.loginHint);
+
+    window.location.assign(`${LOGTO_CONFIG.authEndpoint}?${params.toString()}`);
+    return { success: true };
+}
+
+async function exchangeLogtoTokensWithBridge(idToken, accessToken, logtoRefreshToken = '') {
+    const bridgeRes = await fetch(getLogtoBridgeEndpoint(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id_token: idToken, access_token: accessToken })
+    });
+    const bridgeData = await bridgeRes.json().catch(() => ({}));
+    if (!bridgeRes.ok || !bridgeData.success) {
+        throw new Error(bridgeData.error || `Error en puente CS ID (${bridgeRes.status})`);
+    }
+
+    if (idToken) authStorageAdapter.setItem('csid_logto_id_token', idToken);
+    if (logtoRefreshToken) authStorageAdapter.setItem('csid_logto_refresh_token', logtoRefreshToken);
+
+    let activeSession = null;
+    if (bridgeData.bridge_mode === 'service_role_native_session' && bridgeData.access_token) {
+        const { data } = await supabase.auth.setSession({
+            access_token: bridgeData.access_token,
+            refresh_token: bridgeData.refresh_token || ''
+        });
+        activeSession = data?.session || null;
+        authStorageAdapter.removeItem('csid_logto_bridge_jwt');
+        authStorageAdapter.removeItem('csid_logto_bridge_exp');
+    } else if (bridgeData.access_token) {
+        const expSec = Math.floor(Date.now() / 1000) + (bridgeData.expires_in || 3600);
+        authStorageAdapter.setItem('csid_logto_bridge_jwt', bridgeData.access_token);
+        authStorageAdapter.setItem('csid_logto_bridge_exp', String(expSec));
+        if (supabase?.realtime) {
+            supabase.realtime.setAuth(bridgeData.access_token);
+        }
+        activeSession = {
+            access_token: bridgeData.access_token,
+            refresh_token: bridgeData.refresh_token || logtoRefreshToken || '',
+            user: bridgeData.user
+        };
+    } else {
+        activeSession = {
+            access_token: '',
+            refresh_token: logtoRefreshToken || '',
+            user: bridgeData.user
+        };
+    }
+
+    const user = activeSession?.user || bridgeData.user;
+    const userEmail = user.email || user.user_metadata?.email || '';
+    const userName = user.user_metadata?.full_name || user.user_metadata?.name || (userEmail ? userEmail.split('@')[0] : 'Miembro CS');
+    const userPicture = user.user_metadata?.avatar_url || user.user_metadata?.picture || null;
+
+    const storedProfile = {
+        id: user.id,
+        email: userEmail,
+        name: userName,
+        picture: userPicture,
+        logto_sub: bridgeData.logto_sub || user.user_metadata?.logto_sub,
+        auth_provider: 'logto',
+        metadata: user.user_metadata || {}
+    };
+    authStorageAdapter.setItem('csid_logto_user', JSON.stringify(storedProfile));
+    setCookieJSON('coki_current_user', storedProfile, { maxAge: 7 * 24 * 60 * 60 });
+
+    if (activeSession?.access_token) {
+        setCookie('coki_access_token', activeSession.access_token, { maxAge: 7 * 24 * 60 * 60 });
+    }
+    if (user.id && userEmail) {
+        await bindBrowserHash(user.id, userEmail).catch(() => {});
+    }
+
+    return { success: true, user, session: activeSession, bridgeMode: bridgeData.bridge_mode };
+}
+
+async function refreshLogtoBridgeSessionIfNeeded() {
+    const existingJwt = getStoredBridgeToken();
+    if (existingJwt) return true;
+
+    const logtoRefresh = authStorageAdapter.getItem('csid_logto_refresh_token');
+    if (!logtoRefresh) return false;
+
+    try {
+        const body = new URLSearchParams({
+            grant_type: 'refresh_token',
+            client_id: LOGTO_CONFIG.appId,
+            refresh_token: logtoRefresh
+        });
+        const tokenRes = await fetch(LOGTO_CONFIG.tokenEndpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: body.toString()
+        });
+        if (!tokenRes.ok) {
+            authStorageAdapter.removeItem('csid_logto_refresh_token');
+            return false;
+        }
+        const tokens = await tokenRes.json();
+        await exchangeLogtoTokensWithBridge(
+            tokens.id_token || authStorageAdapter.getItem('csid_logto_id_token') || '',
+            tokens.access_token || '',
+            tokens.refresh_token || logtoRefresh
+        );
+        return true;
+    } catch (e) {
+        console.warn('[CSID Logto] Refresh warning:', e);
+        return false;
+    }
+}
 
 // ─── CATEGORÍAS GLOBALES & TASTE MATCHING ───
 const DEFAULT_CATEGORIES = [
@@ -176,18 +385,30 @@ async function restoreSessionFromBrowserHash() {
     }
 }
 
-async function loginCokiWithOAuth(provider) {
+async function loginCokiWithOAuth(provider, extraOptions = {}) {
+    // Route all universal CS ID & Social logins through Logto OIDC + Worker UUID Bridge
+    const socialMap = {
+        google: 'social:google',
+        apple: 'social:apple',
+        github: 'social:github',
+        azure: 'social:azuread',
+        microsoft: 'social:azuread'
+    };
+
+    if (!provider || provider === 'logto' || provider === 'csid') {
+        return await loginWithLogto(extraOptions);
+    }
+
+    if (socialMap[provider]) {
+        return await loginWithLogto({
+            ...extraOptions,
+            directSignIn: socialMap[provider]
+        });
+    }
+
     const options = {
         redirectTo: window.location.origin + '/oauth-callback.html'
     };
-
-    if (provider === 'google') {
-        options.scopes = 'profile email';
-    } else if (provider === 'azure') {
-        // Microsoft Entra ID requiere scopes explícitos openid profile email User.Read
-        options.scopes = 'email openid profile User.Read';
-        options.queryParams = { prompt: 'select_account' };
-    }
 
     const { data, error } = await supabase.auth.signInWithOAuth({
         provider: provider,
@@ -208,7 +429,7 @@ async function handleCokiOAuthCallback() {
         window.location.hash.startsWith('#') ? window.location.hash.substring(1) : window.location.hash
     );
 
-    // 1. Detección de errores devueltos por el proveedor (Microsoft Entra / Google / Supabase)
+    // 1. Detección de errores devueltos por el proveedor (Logto / Microsoft Entra / Google / Supabase)
     const errorParam = urlParams.get('error') || hashParams.get('error');
     const errorDesc = urlParams.get('error_description') || hashParams.get('error_description');
     if (errorParam || errorDesc) {
@@ -220,8 +441,67 @@ async function handleCokiOAuthCallback() {
     let session = null;
     let lastError = null;
 
-    // 2. Flujo PKCE: intercambiar código de autorización por sesión
+    // 1b. Flujo Primario CS ID: Logto OIDC Authorization Code + PKCE -> Cloudflare Worker Bridge
     const code = urlParams.get('code');
+    const returnedState = urlParams.get('state');
+    const returnedIss = urlParams.get('iss') || '';
+
+    let storedPkce = null;
+    try {
+        const rawSession = sessionStorage.getItem('csid_logto_pkce');
+        storedPkce = rawSession ? JSON.parse(rawSession) : getCookieJSON('csid_logto_pkce');
+    } catch (_) {
+        storedPkce = getCookieJSON('csid_logto_pkce');
+    }
+
+    const isLogtoCallback = Boolean(
+        code && (
+            returnedIss.includes('logto.app') ||
+            (storedPkce && storedPkce.verifier && (!storedPkce.state || storedPkce.state === returnedState))
+        )
+    );
+
+    if (isLogtoCallback) {
+        if (!storedPkce || !storedPkce.verifier) {
+            return { success: false, error: 'La sesión PKCE expiró. Vuelve a iniciar sesión.' };
+        }
+        if (storedPkce.state && returnedState && storedPkce.state !== returnedState) {
+            return { success: false, error: 'Validación de estado OAuth fallida (state mismatch).' };
+        }
+
+        try { sessionStorage.removeItem('csid_logto_pkce'); } catch (_) {}
+        deleteCookie('csid_logto_pkce');
+
+        const redirectUri = storedPkce.redirectUri || `${window.location.origin}${window.location.pathname}`;
+        const tokenBody = new URLSearchParams({
+            grant_type: 'authorization_code',
+            client_id: LOGTO_CONFIG.appId,
+            redirect_uri: redirectUri,
+            code: code,
+            code_verifier: storedPkce.verifier
+        });
+
+        const tokenRes = await fetch(LOGTO_CONFIG.tokenEndpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: tokenBody.toString()
+        });
+        const tokenData = await tokenRes.json().catch(() => ({}));
+        if (!tokenRes.ok || (!tokenData.id_token && !tokenData.access_token)) {
+            return {
+                success: false,
+                error: tokenData.error_description || tokenData.message || 'No se pudo canjear el código OIDC con Logto.'
+            };
+        }
+
+        return await exchangeLogtoTokensWithBridge(
+            tokenData.id_token || '',
+            tokenData.access_token || '',
+            tokenData.refresh_token || ''
+        );
+    }
+
+    // 2. Flujo PKCE legado: intercambiar código de autorización por sesión de Supabase
     if (code) {
         console.log('🔄 [CSID Auth] Intercambiando código PKCE por sesión de Supabase...');
         const { data, error } = await supabase.auth.exchangeCodeForSession(code);
@@ -382,26 +662,58 @@ async function changeCokiPassword(newPassword) {
     return { success: true };
 }
 
-async function logoutCoki() {
+async function logoutCoki(options = {}) {
     await unbindBrowserHash();
-    const { error } = await supabase.auth.signOut();
+    const idTokenHint = authStorageAdapter.getItem('csid_logto_id_token') || '';
+    const hadLogtoSession = Boolean(idTokenHint || authStorageAdapter.getItem('csid_logto_user'));
+
+    const { error } = await supabase.auth.signOut().catch(() => ({ error: null }));
     
-    //  LIMPIAR TODAS LAS COOKIES DE COKI
+    //  LIMPIAR TODAS LAS COOKIES Y TOKENS DE LOGTO + COKI
+    authStorageAdapter.removeItem('csid_logto_bridge_jwt');
+    authStorageAdapter.removeItem('csid_logto_bridge_exp');
+    authStorageAdapter.removeItem('csid_logto_refresh_token');
+    authStorageAdapter.removeItem('csid_logto_id_token');
+    authStorageAdapter.removeItem('csid_logto_user');
     deleteCookie('coki_current_user');
     deleteCookie('coki_access_token');
     deleteCookie('coki_refresh_token');
     deleteCookie('coki_oauth_pending');
     deleteCookie('coki_oauth_code_verifier');
     deleteCookie('coki_auth_requests');
+    deleteCookie('csid_logto_pkce');
     
     if (error) {
         console.error('Error logout:', error);
+    }
+
+    if (options.federated && hadLogtoSession && typeof window !== 'undefined') {
+        const endParams = new URLSearchParams({
+            client_id: LOGTO_CONFIG.appId,
+            post_logout_redirect_uri: `${window.location.origin}/`
+        });
+        if (idTokenHint) endParams.set('id_token_hint', idTokenHint);
+        window.location.assign(`${LOGTO_CONFIG.endSessionEndpoint}?${endParams.toString()}`);
     }
     
     return { success: !error };
 }
 
 async function getCurrentCokiUser() {
+    // 0. Verificar sesión activa de Logto CS ID + Puente Worker
+    try {
+        const rawLogtoUser = authStorageAdapter.getItem('csid_logto_user');
+        if (rawLogtoUser) {
+            const refreshed = await refreshLogtoBridgeSessionIfNeeded();
+            const parsedLogtoUser = JSON.parse(rawLogtoUser);
+            if (parsedLogtoUser && parsedLogtoUser.id && (refreshed || !authStorageAdapter.getItem('csid_logto_refresh_token'))) {
+                return parsedLogtoUser;
+            }
+        }
+    } catch (e) {
+        console.warn('[CSID Logto] Error restaurando sesión Logto:', e);
+    }
+
     try {
         const { data: { user }, error } = await supabase.auth.getUser();
         
@@ -1403,10 +1715,14 @@ if (typeof window !== 'undefined') {
     window.getUserEcoStats = getUserEcoStats;
     window.getUserRole = getUserRole;
     window.getSocialCategories = getSocialCategories;
+    window.loginWithLogto = loginWithLogto;
 }
 
 export {
     supabase,
+    LOGTO_CONFIG,
+    loginWithLogto,
+    exchangeLogtoTokensWithBridge,
     registerCokiAccount,
     loginCokiAccount,
     loginCokiWithOAuth,
