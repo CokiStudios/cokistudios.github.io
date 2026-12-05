@@ -457,23 +457,113 @@ async function resolveAndMintSupabaseSession({ logtoSub, email, fullName, avatar
   };
 }
 
+async function exchangeLogtoAuthorizationCode({ code, codeVerifier, redirectUri, clientId }) {
+  const tokenBody = new URLSearchParams({
+    grant_type: "authorization_code",
+    client_id: clientId || LOGTO_WEB_APP_ID,
+    redirect_uri: redirectUri,
+    code: code,
+    code_verifier: codeVerifier
+  });
+
+  const tokenRes = await fetch(`${LOGTO_ENDPOINT}/oidc/token`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json"
+    },
+    body: tokenBody.toString()
+  });
+
+  const tokenData = await tokenRes.json().catch(() => ({}));
+  if (!tokenRes.ok || (!tokenData.id_token && !tokenData.access_token)) {
+    throw new Error(
+      tokenData.error_description ||
+        tokenData.message ||
+        `Logto authorization_code exchange failed (${tokenRes.status})`
+    );
+  }
+  return tokenData;
+}
+
+async function exchangeLogtoRefreshToken({ refreshToken, clientId }) {
+  const tokenBody = new URLSearchParams({
+    grant_type: "refresh_token",
+    client_id: clientId || LOGTO_WEB_APP_ID,
+    refresh_token: refreshToken,
+    scope: "openid profile email offline_access"
+  });
+
+  const tokenRes = await fetch(`${LOGTO_ENDPOINT}/oidc/token`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/x-www-form-urlencoded",
+      Accept: "application/json"
+    },
+    body: tokenBody.toString()
+  });
+
+  const tokenData = await tokenRes.json().catch(() => ({}));
+  if (!tokenRes.ok || (!tokenData.id_token && !tokenData.access_token)) {
+    throw new Error(
+      tokenData.error_description ||
+        tokenData.message ||
+        `Logto refresh_token exchange failed (${tokenRes.status})`
+    );
+  }
+  return tokenData;
+}
+
+function resolveAuthCorsHeaders(request, baseCorsHeaders) {
+  const origin = request.headers.get("Origin") || "";
+  if (!origin) return baseCorsHeaders;
+  try {
+    const parsed = new URL(origin);
+    const h = parsed.hostname.toLowerCase();
+    const isAllowed =
+      h === "cokistudios.com" ||
+      h.endsWith(".cokistudios.com") ||
+      h === "cokistudios.github.io" ||
+      h === "localhost" ||
+      h === "127.0.0.1";
+    if (isAllowed) {
+      return {
+        ...baseCorsHeaders,
+        "Access-Control-Allow-Origin": origin,
+        Vary: "Origin"
+      };
+    }
+  } catch (_) {}
+  return baseCorsHeaders;
+}
+
 export async function handleLogtoBridgeRequest(request, env, corsHeaders) {
   const url = new URL(request.url);
+  const hostHeader = (request.headers.get("host") || "").split(":")[0].toLowerCase();
+  const effectiveHost =
+    (url.hostname === "localhost" || url.hostname === "127.0.0.1") && hostHeader
+      ? hostHeader
+      : url.hostname.toLowerCase();
+  const environment = effectiveHost === "qa.cokistudios.com" ? "qa" : "production";
+
   const headers = {
-    ...corsHeaders,
-    "Cache-Control": "no-store"
+    ...resolveAuthCorsHeaders(request, corsHeaders),
+    "Cache-Control": "no-store",
+    ...(environment === "qa" ? { "X-CS-Environment": "qa", "X-Robots-Tag": "noindex, nofollow" } : {})
   };
 
   if (url.pathname === "/api/auth/logto-config" && request.method === "GET") {
     return Response.json(
       {
         success: true,
+        environment,
         provider: "logto",
         tenantId: LOGTO_TENANT_ID,
         endpoint: LOGTO_ENDPOINT,
         issuer: LOGTO_ISSUER,
         webAppId: LOGTO_WEB_APP_ID,
         appleAppId: LOGTO_APPLE_APP_ID,
+        enabledConnectors: ["email", "google", "azuread"],
         bridgeConfigured: Boolean(
           (env && env.SUPABASE_JWT_SECRET) || (env && env.SUPABASE_SERVICE_ROLE_KEY)
         ),
@@ -492,8 +582,30 @@ export async function handleLogtoBridgeRequest(request, env, corsHeaders) {
       const authHeader = request.headers.get("Authorization") || "";
       const bearerToken = authHeader.startsWith("Bearer ") ? authHeader.slice(7).trim() : "";
 
-      const idToken = (body.id_token || body.idToken || bearerToken || "").trim();
-      const accessToken = (body.access_token || body.accessToken || "").trim();
+      let idToken = (body.id_token || body.idToken || bearerToken || "").trim();
+      let accessToken = (body.access_token || body.accessToken || "").trim();
+      let returnedLogtoRefreshToken = "";
+
+      // Optional single-hop PKCE authorization_code exchange at the edge
+      if (!idToken && !accessToken && body.code && (body.code_verifier || body.codeVerifier)) {
+        const exchanged = await exchangeLogtoAuthorizationCode({
+          code: String(body.code).trim(),
+          codeVerifier: String(body.code_verifier || body.codeVerifier).trim(),
+          redirectUri: String(body.redirect_uri || body.redirectUri || `${url.origin}/oauth-callback`).trim(),
+          clientId: body.client_id || body.clientId || LOGTO_WEB_APP_ID
+        });
+        idToken = (exchanged.id_token || "").trim();
+        accessToken = (exchanged.access_token || "").trim();
+        returnedLogtoRefreshToken = (exchanged.refresh_token || "").trim();
+      } else if (!idToken && !accessToken && (body.logto_refresh_token || body.logtoRefreshToken)) {
+        const refreshed = await exchangeLogtoRefreshToken({
+          refreshToken: String(body.logto_refresh_token || body.logtoRefreshToken).trim(),
+          clientId: body.client_id || body.clientId || LOGTO_WEB_APP_ID
+        });
+        idToken = (refreshed.id_token || "").trim();
+        accessToken = (refreshed.access_token || "").trim();
+        returnedLogtoRefreshToken = (refreshed.refresh_token || "").trim();
+      }
 
       let claims = null;
       if (idToken && idToken.split(".").length === 3) {
@@ -533,7 +645,15 @@ export async function handleLogtoBridgeRequest(request, env, corsHeaders) {
         env
       });
 
-      return Response.json(sessionResult, { status: 200, headers });
+      return Response.json(
+        {
+          ...sessionResult,
+          environment,
+          ...(idToken ? { logto_id_token: idToken } : {}),
+          ...(returnedLogtoRefreshToken ? { logto_refresh_token: returnedLogtoRefreshToken } : {})
+        },
+        { status: 200, headers }
+      );
     } catch (err) {
       return Response.json(
         {

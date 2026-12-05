@@ -9,11 +9,17 @@
     const WAFFLE_SVG = `<svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="5" r="2.1"></circle><circle cx="12" cy="5" r="2.1"></circle><circle cx="19" cy="5" r="2.1"></circle><circle cx="5" cy="12" r="2.1"></circle><circle cx="12" cy="12" r="2.1"></circle><circle cx="19" cy="12" r="2.1"></circle><circle cx="5" cy="19" r="2.1"></circle><circle cx="12" cy="19" r="2.1"></circle><circle cx="19" cy="19" r="2.1"></circle></svg>`;
 
     const IS_DOCS_HOST = typeof window !== 'undefined' && window.location.hostname === 'docs.cokistudios.com';
+    const IS_QA_HOST = typeof window !== 'undefined' && (
+        window.location.hostname === 'qa.cokistudios.com' ||
+        ((window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') &&
+            new URLSearchParams(window.location.search).get('cs_env') === 'qa')
+    );
     const WEB_ORIGIN = typeof window !== 'undefined' && (
         window.location.hostname === 'localhost' ||
         window.location.hostname === '127.0.0.1' ||
         window.location.hostname === 'cokistudios.com' ||
-        window.location.hostname === 'www.cokistudios.com'
+        window.location.hostname === 'www.cokistudios.com' ||
+        window.location.hostname === 'qa.cokistudios.com'
     ) ? '' : 'https://cokistudios.com';
 
     const appHref = (path) => `${WEB_ORIGIN}/${String(path).replace(/^\/+/, '')}`;
@@ -399,9 +405,46 @@
     const currentTheme = getPreferredTheme();
     applyTheme(currentTheme);
 
+    function initQaBadge() {
+        if (!IS_QA_HOST || document.getElementById('cs-qa-env-pill')) return;
+        const style = document.createElement('style');
+        style.textContent = `
+            #cs-qa-env-pill {
+                position: fixed; left: 16px; bottom: 16px; z-index: 9998;
+                display: inline-flex; align-items: center; gap: 8px;
+                padding: 6px 12px; border-radius: 999px;
+                font-family: 'Outfit', -apple-system, BlinkMacSystemFont, sans-serif;
+                font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em;
+                background: rgba(15, 23, 42, 0.88); color: #f8fafc;
+                border: 1px solid rgba(99, 102, 241, 0.45);
+                box-shadow: 0 8px 24px rgba(0, 0, 0, 0.28);
+                backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+                text-decoration: none; transition: transform 0.15s ease, border-color 0.15s ease;
+            }
+            #cs-qa-env-pill:hover { transform: translateY(-1px); border-color: #6366f1; }
+            #cs-qa-env-pill .qa-dot {
+                width: 7px; height: 7px; border-radius: 50%;
+                background: #10b981; box-shadow: 0 0 8px #10b981;
+            }
+            html.light-theme #cs-qa-env-pill {
+                background: rgba(255, 255, 255, 0.94); color: #0f172a;
+                border-color: rgba(79, 70, 229, 0.35);
+                box-shadow: 0 8px 24px rgba(15, 23, 42, 0.1);
+            }
+        `;
+        document.head.appendChild(style);
+        const pill = document.createElement('a');
+        pill.id = 'cs-qa-env-pill';
+        pill.href = '/register.html';
+        pill.title = 'Entorno QA — Autenticación CS ID (Logto)';
+        pill.innerHTML = `<span class="qa-dot"></span><span>QA · CS ID</span>`;
+        document.body.appendChild(pill);
+    }
+
     // 2. Vinculación de botones y Waflera una vez listo el DOM
     function initAllControls() {
         initCSWaflera();
+        initQaBadge();
         const isLight = document.documentElement.classList.contains('light-theme');
         updateButtons(isLight);
 

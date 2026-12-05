@@ -285,6 +285,69 @@
             color: var(--text-secondary);
             cursor: pointer;
         }
+
+        .qa-badge-banner {
+            display: none;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            margin: 0 auto 14px;
+            padding: 6px 14px;
+            width: fit-content;
+            border-radius: 999px;
+            font-size: 11.5px;
+            font-weight: 700;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            background: rgba(99, 102, 241, 0.12);
+            border: 1px solid rgba(99, 102, 241, 0.35);
+            color: var(--accent-blue);
+        }
+
+        .qa-badge-banner .qa-live-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: var(--accent-green);
+            box-shadow: 0 0 8px var(--accent-green);
+        }
+
+        .qa-status-box {
+            display: none;
+            margin-top: 16px;
+            padding: 12px 14px;
+            border-radius: 14px;
+            background: var(--bg-card-sub);
+            border: 1px solid var(--border-color);
+            font-size: 12.5px;
+            color: var(--text-secondary);
+            line-height: 1.45;
+        }
+
+        body.cs-qa-mode .qa-badge-banner {
+            display: inline-flex;
+        }
+
+        body.cs-qa-mode .qa-status-box {
+            display: block;
+        }
+
+        body.cs-qa-mode #btn-coki-apple,
+        body.cs-qa-mode #btn-coki-github,
+        body.cs-qa-mode #legacy-email-divider,
+        body.cs-qa-mode #form-login,
+        body.cs-qa-mode #legacy-register-divider,
+        body.cs-qa-mode #form-register {
+            display: none !important;
+        }
+
+        .qa-only-block {
+            display: none;
+        }
+
+        body.cs-qa-mode .qa-only-block {
+            display: block;
+        }
     </style>
 </head>
 
@@ -300,6 +363,10 @@
 
     <div class="auth-container">
         <div class="auth-header">
+            <div class="qa-badge-banner" id="qa-env-banner">
+                <span class="qa-live-dot"></span>
+                <span>Entorno QA · CS ID Logto</span>
+            </div>
             <div class="auth-logo" style="background:transparent;padding:0;overflow:hidden;"><img src="assets/cs-logo.svg" alt="Coki Studios" style="width:100%;height:100%;object-fit:cover;"></div>
             <h1 data-i18n="logon_title">Bienvenido a tu CSID</h1>
             <p data-i18n="logon_subtitle">Tu cuenta unificada para todo el ecosistema Coki Studios</p>
@@ -313,10 +380,14 @@
 
             <!-- LOGIN -->
             <div id="panel-login" class="panel active">
+                <div class="qa-only-block" style="margin-bottom: 14px;">
+                    <label class="form-label" for="qa-email-hint">Correo electrónico (opcional para autocompletar)</label>
+                    <input type="email" id="qa-email-hint" class="form-input" placeholder="tu@email.com">
+                </div>
                 <div class="social-btns">
                     <button id="btn-coki-logto" type="button" class="btn-primary" style="display:flex;align-items:center;justify-content:center;gap:10px;margin-bottom:4px;">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>
-                        <span>Continuar con CS ID Universal</span>
+                        <span id="btn-coki-logto-label">Continuar con CS ID Universal</span>
                     </button>
                     <button id="btn-coki-passkey" type="button" class="btn-social btn-passkey">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
@@ -347,7 +418,11 @@
                     </button>
                 </div>
 
-                <div class="divider"><span>o usa tu correo</span></div>
+                <div class="qa-only-block" style="text-align:center;margin-top:4px;">
+                    <button type="button" id="btn-qa-forgot" class="link" style="font-size:13px;">¿Olvidaste tu contraseña? Recibir código por correo</button>
+                </div>
+
+                <div class="divider" id="legacy-email-divider"><span>o usa tu correo</span></div>
 
                 <form id="form-login">
                     <div class="form-group">
@@ -371,13 +446,29 @@
 
             <!--  REGISTRO -->
             <div id="panel-register" class="panel">
-                <div style="margin-bottom:18px;">
+                <div class="qa-only-block" style="margin-bottom: 14px;">
+                    <label class="form-label" for="qa-reg-email-hint">Correo electrónico (se verificará con código)</label>
+                    <input type="email" id="qa-reg-email-hint" class="form-input" placeholder="tu@email.com">
+                </div>
+                <div style="margin-bottom:18px;display:flex;flex-direction:column;gap:10px;">
                     <button id="btn-coki-logto-register" type="button" class="btn-primary" style="display:flex;align-items:center;justify-content:center;gap:10px;background:#10b981;box-shadow:0 4px 12px rgba(16,185,129,0.2);">
                         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" y1="8" x2="19" y2="14"/><line x1="22" y1="11" x2="16" y2="11"/></svg>
-                        <span>Crear CS ID con Logto (Recomendado)</span>
+                        <span id="btn-coki-logto-register-label">Crear CS ID con Logto (Recomendado)</span>
                     </button>
+                    <div class="qa-only-block">
+                        <div style="display:flex;flex-direction:column;gap:10px;margin-top:6px;">
+                            <button id="btn-qa-reg-google" type="button" class="btn-social">
+                                <svg width="18" height="18" viewBox="0 0 24 24"><path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/><path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.1-6.72-4.93H1.25v3.15C3.26 21.36 7.33 24 12 24z"/><path fill="#FBBC05" d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 9.97 0 12s.45 3.82 1.25 5.42l4.03-3.15z"/><path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"/></svg>
+                                <span>Registrarse con Google</span>
+                            </button>
+                            <button id="btn-qa-reg-azure" type="button" class="btn-social">
+                                <svg width="18" height="18" viewBox="0 0 23 23"><path fill="#f35325" d="M1 1h10v10H1z"/><path fill="#81bc06" d="M12 1h10v10H12z"/><path fill="#05a6f0" d="M1 12h10v10H1z"/><path fill="#ffba08" d="M12 12h10v10H12z"/></svg>
+                                <span>Registrarse con Microsoft</span>
+                            </button>
+                        </div>
+                    </div>
                 </div>
-                <div class="divider"><span>o registro clásico por correo</span></div>
+                <div class="divider" id="legacy-register-divider"><span>o registro clásico por correo</span></div>
                 <form id="form-register">
                     <div class="form-group">
                         <label class="form-label">Nombre completo</label>
@@ -429,6 +520,10 @@
             </div>
         </div>
 
+        <div class="qa-status-box" id="qa-bridge-status">
+            Verificando estado del puente CS ID en QA...
+        </div>
+
         <div class="back-link">
             <a href="index" class="link" style="color:var(--text-muted)">← Volver a Coki Studios</a>
         </div>
@@ -436,7 +531,7 @@
 
     <script type="module">
         import {
-            registerCokiAccount, loginCokiAccount, loginCokiWithOAuth, loginWithLogto,
+            registerCokiAccount, loginCokiAccount, loginCokiWithOAuth, loginWithLogto, isQaEnvironment,
             resetCokiPassword, getCurrentCokiUser, loginWithPasskey
         } from './coki-auth.js';
         import { setCookie, getCookie, deleteCookie } from './cookie-utils.js';
@@ -546,13 +641,23 @@
         });
 
         document.getElementById('btn-coki-logto')?.addEventListener('click', () => {
-            const emailHint = document.getElementById('login-email')?.value?.trim() || '';
+            const emailHint = (document.getElementById('qa-email-hint')?.value || document.getElementById('login-email')?.value || '').trim();
             loginWithLogto(emailHint ? { loginHint: emailHint } : {});
         });
         document.getElementById('btn-coki-logto-register')?.addEventListener('click', () => {
-            const emailHint = document.getElementById('reg-email')?.value?.trim() || '';
+            const emailHint = (document.getElementById('qa-reg-email-hint')?.value || document.getElementById('reg-email')?.value || '').trim();
             loginWithLogto({ firstScreen: 'register', ...(emailHint ? { loginHint: emailHint } : {}) });
         });
+        document.getElementById('btn-qa-forgot')?.addEventListener('click', () => {
+            const emailHint = (document.getElementById('qa-email-hint')?.value || '').trim();
+            loginWithLogto({
+                firstScreen: 'reset_password',
+                identifier: 'email',
+                ...(emailHint ? { loginHint: emailHint } : {})
+            });
+        });
+        document.getElementById('btn-qa-reg-google')?.addEventListener('click', () => loginCokiWithOAuth('google'));
+        document.getElementById('btn-qa-reg-azure')?.addEventListener('click', () => loginCokiWithOAuth('azure'));
         document.getElementById('btn-coki-google').addEventListener('click', () => loginCokiWithOAuth('google'));
         document.getElementById('btn-coki-apple')?.addEventListener('click', () => loginCokiWithOAuth('apple'));
         document.getElementById('btn-coki-azure')?.addEventListener('click', () => loginCokiWithOAuth('azure'));
@@ -570,6 +675,28 @@
         });
 
         const init = async () => {
+            if (isQaEnvironment()) {
+                document.body.classList.add('cs-qa-mode');
+                document.title = 'QA · Cuenta CS ID — Coki Studios';
+                const loginLbl = document.getElementById('btn-coki-logto-label');
+                if (loginLbl) loginLbl.textContent = 'Continuar con Correo (Contraseña o Código)';
+                const regLbl = document.getElementById('btn-coki-logto-register-label');
+                if (regLbl) regLbl.textContent = 'Crear CS ID con Correo y Código';
+
+                const qaBox = document.getElementById('qa-bridge-status');
+                fetch('/api/auth/logto-config')
+                    .then((r) => r.json())
+                    .then((cfg) => {
+                        if (qaBox && cfg?.success) {
+                            const bridgeOk = cfg.bridgeConfigured ? 'Activo (UUID vinculado con Supabase)' : 'Pendiente de secreto';
+                            qaBox.innerHTML = `<strong>QA Lista:</strong> Tenant Logto <code>${cfg.tenantId}</code> · Puente CS ID: <strong>${bridgeOk}</strong> · Métodos activos: Correo (Contraseña/Código), Google y Microsoft.`;
+                        }
+                    })
+                    .catch(() => {
+                        if (qaBox) qaBox.textContent = 'Entorno QA local activo · Conectado a Logto OIDC.';
+                    });
+            }
+
             const user = await getCurrentCokiUser();
             if (user) {
                 const redirect = new URLSearchParams(window.location.search).get('redirect') || '/dashboard.html';

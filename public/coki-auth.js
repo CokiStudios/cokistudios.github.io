@@ -20,6 +20,18 @@ const LOGTO_CONFIG = {
     scopes: 'openid profile email offline_access'
 };
 
+function isQaEnvironment() {
+    if (typeof window === 'undefined') return false;
+    const host = window.location.hostname.toLowerCase();
+    if (host === 'qa.cokistudios.com') return true;
+    if (host === 'localhost' || host === '127.0.0.1') {
+        try {
+            return new URLSearchParams(window.location.search).get('cs_env') === 'qa';
+        } catch (_) {}
+    }
+    return false;
+}
+
 function getLogtoBridgeEndpoint() {
     if (typeof window !== 'undefined') {
         const host = window.location.hostname;
@@ -119,8 +131,17 @@ async function createPkcePair() {
 async function loginWithLogto(options = {}) {
     if (typeof window === 'undefined') return { success: false, error: 'Browser required' };
     const { verifier, challenge, state } = await createPkcePair();
-    const redirectUri = options.redirectUri || `${window.location.origin}/oauth-callback.html`;
-    const postLoginRedirect = options.redirectAfter || new URLSearchParams(window.location.search).get('redirect') || '/dashboard.html';
+    const redirectUri = options.redirectUri || `${window.location.origin}/oauth-callback`;
+    let postLoginRedirect = options.redirectAfter || new URLSearchParams(window.location.search).get('redirect') || '';
+    if (!postLoginRedirect) {
+        const pending = getCookie('coki_oauth_pending');
+        if (pending) {
+            deleteCookie('coki_oauth_pending');
+            postLoginRedirect = '/authorize.html' + pending;
+        } else {
+            postLoginRedirect = '/dashboard.html';
+        }
+    }
 
     const pkceState = { verifier, state, redirectUri, redirectAfter: postLoginRedirect, ts: Date.now() };
     try { sessionStorage.setItem('csid_logto_pkce', JSON.stringify(pkceState)); } catch (_) {}
@@ -139,6 +160,7 @@ async function loginWithLogto(options = {}) {
     });
 
     if (options.firstScreen) params.set('first_screen', options.firstScreen);
+    if (options.identifier) params.set('identifier', options.identifier);
     if (options.directSignIn) params.set('direct_sign_in', options.directSignIn);
     if (options.loginHint) params.set('login_hint', options.loginHint);
 
@@ -146,19 +168,11 @@ async function loginWithLogto(options = {}) {
     return { success: true };
 }
 
-async function exchangeLogtoTokensWithBridge(idToken, accessToken, logtoRefreshToken = '') {
-    const bridgeRes = await fetch(getLogtoBridgeEndpoint(), {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ id_token: idToken, access_token: accessToken })
-    });
-    const bridgeData = await bridgeRes.json().catch(() => ({}));
-    if (!bridgeRes.ok || !bridgeData.success) {
-        throw new Error(bridgeData.error || `Error en puente CS ID (${bridgeRes.status})`);
-    }
-
-    if (idToken) authStorageAdapter.setItem('csid_logto_id_token', idToken);
-    if (logtoRefreshToken) authStorageAdapter.setItem('csid_logto_refresh_token', logtoRefreshToken);
+async function finalizeLogtoBridgeResponse(bridgeData, fallbackIdToken = '', fallbackRefreshToken = '') {
+    const effectiveIdToken = bridgeData.logto_id_token || fallbackIdToken;
+    const effectiveRefreshToken = bridgeData.logto_refresh_token || fallbackRefreshToken;
+    if (effectiveIdToken) authStorageAdapter.setItem('csid_logto_id_token', effectiveIdToken);
+    if (effectiveRefreshToken) authStorageAdapter.setItem('csid_logto_refresh_token', effectiveRefreshToken);
 
     let activeSession = null;
     if (bridgeData.bridge_mode === 'service_role_native_session' && bridgeData.access_token) {
@@ -178,13 +192,13 @@ async function exchangeLogtoTokensWithBridge(idToken, accessToken, logtoRefreshT
         }
         activeSession = {
             access_token: bridgeData.access_token,
-            refresh_token: bridgeData.refresh_token || logtoRefreshToken || '',
+            refresh_token: bridgeData.refresh_token || effectiveRefreshToken || '',
             user: bridgeData.user
         };
     } else {
         activeSession = {
             access_token: '',
-            refresh_token: logtoRefreshToken || '',
+            refresh_token: effectiveRefreshToken || '',
             user: bridgeData.user
         };
     }
@@ -214,6 +228,19 @@ async function exchangeLogtoTokensWithBridge(idToken, accessToken, logtoRefreshT
     }
 
     return { success: true, user, session: activeSession, bridgeMode: bridgeData.bridge_mode };
+}
+
+async function exchangeLogtoTokensWithBridge(idToken, accessToken, logtoRefreshToken = '') {
+    const bridgeRes = await fetch(getLogtoBridgeEndpoint(), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id_token: idToken, access_token: accessToken })
+    });
+    const bridgeData = await bridgeRes.json().catch(() => ({}));
+    if (!bridgeRes.ok || !bridgeData.success) {
+        throw new Error(bridgeData.error || `Error en puente CS ID (${bridgeRes.status})`);
+    }
+    return await finalizeLogtoBridgeResponse(bridgeData, idToken, logtoRefreshToken);
 }
 
 async function refreshLogtoBridgeSessionIfNeeded() {
@@ -473,6 +500,28 @@ async function handleCokiOAuthCallback() {
         deleteCookie('csid_logto_pkce');
 
         const redirectUri = storedPkce.redirectUri || `${window.location.origin}${window.location.pathname}`;
+
+        // 1. Intento primario: intercambio PKCE + puente UUID en un solo salto por nuestro Cloudflare Worker
+        try {
+            const edgeBridgeRes = await fetch(getLogtoBridgeEndpoint(), {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    code: code,
+                    code_verifier: storedPkce.verifier,
+                    redirect_uri: redirectUri,
+                    client_id: LOGTO_CONFIG.appId
+                })
+            });
+            const edgeBridgeData = await edgeBridgeRes.json().catch(() => ({}));
+            if (edgeBridgeRes.ok && edgeBridgeData.success) {
+                return await finalizeLogtoBridgeResponse(edgeBridgeData);
+            }
+        } catch (edgeErr) {
+            console.warn('[CSID Logto] Fallback a canje OIDC directo:', edgeErr);
+        }
+
+        // 2. Respaldo directo contra /oidc/token
         const tokenBody = new URLSearchParams({
             grant_type: 'authorization_code',
             client_id: LOGTO_CONFIG.appId,
@@ -687,13 +736,16 @@ async function logoutCoki(options = {}) {
         console.error('Error logout:', error);
     }
 
-    if (options.federated && hadLogtoSession && typeof window !== 'undefined') {
+    const shouldFederateSignOut = options.federated === true || (isQaEnvironment() && options.federated !== false);
+    if (shouldFederateSignOut && hadLogtoSession && typeof window !== 'undefined') {
         const endParams = new URLSearchParams({
             client_id: LOGTO_CONFIG.appId,
             post_logout_redirect_uri: `${window.location.origin}/`
         });
         if (idTokenHint) endParams.set('id_token_hint', idTokenHint);
         window.location.assign(`${LOGTO_CONFIG.endSessionEndpoint}?${endParams.toString()}`);
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+        return { success: true, redirected: true };
     }
     
     return { success: !error };
@@ -1716,11 +1768,13 @@ if (typeof window !== 'undefined') {
     window.getUserRole = getUserRole;
     window.getSocialCategories = getSocialCategories;
     window.loginWithLogto = loginWithLogto;
+    window.isQaEnvironment = isQaEnvironment;
 }
 
 export {
     supabase,
     LOGTO_CONFIG,
+    isQaEnvironment,
     loginWithLogto,
     exchangeLogtoTokensWithBridge,
     registerCokiAccount,

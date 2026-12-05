@@ -3220,6 +3220,7 @@ export default {
     const isDevHost = host === 'developer.cokistudios.com';
     const isDocsHost = host === 'docs.cokistudios.com';
     const isCdnHost = host === 'cdn.cokistudios.com';
+    const isQaHost = host === 'qa.cokistudios.com';
     const isModulesPath = url.pathname.startsWith('/modules');
 
     // CORS Headers
@@ -3248,6 +3249,30 @@ export default {
     // ── CS ID LOGTO <-> SUPABASE UUID BRIDGE ──
     if (url.pathname === '/api/auth/logto-bridge' || url.pathname === '/api/auth/logto-config') {
       return handleLogtoBridgeRequest(request, env, corsHeaders);
+    }
+
+    // ── QA ENVIRONMENT HEALTH & METADATA (qa.cokistudios.com) ──
+    if (url.pathname === '/api/qa/status' && (isQaHost || host === 'localhost' || host === '127.0.0.1')) {
+      return Response.json(
+        {
+          success: true,
+          environment: isQaHost ? 'qa' : 'local',
+          host,
+          authProvider: 'logto',
+          logtoTenant: 'lz8zq0',
+          logtoEndpoint: 'https://lz8zq0.logto.app',
+          enabledMethods: ['email_password', 'email_verification_code', 'google', 'microsoft', 'forgot_password_code'],
+          supabaseBridgeActive: Boolean(env && (env.SUPABASE_SERVICE_ROLE_KEY || env.SUPABASE_JWT_SECRET))
+        },
+        {
+          headers: {
+            ...corsHeaders,
+            'Cache-Control': 'no-store',
+            'X-CS-Environment': 'qa',
+            'X-Robots-Tag': 'noindex, nofollow'
+          }
+        }
+      );
     }
 
     // ── SUBDOMINIO: developer.cokistudios.com ──
@@ -4001,6 +4026,17 @@ Output ONLY valid raw JSON:
     }
 
     // Default: Serve static assets
-    return env.ASSETS.fetch(request);
+    const assetRes = await env.ASSETS.fetch(request);
+    if (isQaHost) {
+      const qaHeaders = new Headers(assetRes.headers);
+      qaHeaders.set('X-Robots-Tag', 'noindex, nofollow');
+      qaHeaders.set('X-CS-Environment', 'qa');
+      return new Response(assetRes.body, {
+        status: assetRes.status,
+        statusText: assetRes.statusText,
+        headers: qaHeaders
+      });
+    }
+    return assetRes;
   }
 };
