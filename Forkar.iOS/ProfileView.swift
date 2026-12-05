@@ -389,7 +389,9 @@ struct ProfileView: View {
             .alert("¿Cerrar Sesión?", isPresented: $showLogoutConfirmation) {
                 Button("Cancelar", role: .cancel) { }
                 Button("Cerrar Sesión", role: .destructive) {
-                    authManager.logout()
+                    Task {
+                        await authManager.signOutFromCSID()
+                    }
                 }
             } message: {
                 Text("¿Estás seguro de que quieres salir de tu cuenta de Coki Studios?")

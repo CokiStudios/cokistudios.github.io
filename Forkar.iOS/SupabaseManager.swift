@@ -3,6 +3,10 @@ internal import Combine
 import AuthenticationServices
 import CryptoKit
 import Security
+#if canImport(Logto) && canImport(LogtoClient)
+import Logto
+import LogtoClient
+#endif
 #if canImport(UIKit)
 import UIKit
 #elseif canImport(AppKit)
@@ -144,7 +148,11 @@ class SupabaseManager: ObservableObject {
     let logtoEndpoint = "https://lz8zq0.logto.app"
     let logtoAppId = "hpfvd713gykmase1zikrz"
     let logtoRedirectURI = "forkar://auth-callback"
+    let logtoPostLogoutURI = "forkar://sign-out"
     let logtoBridgeURL = URL(string: "https://cokistudios.com/api/auth/logto-bridge")!
+    #if canImport(Logto) && canImport(LogtoClient)
+    let logtoClient: LogtoClient?
+    #endif
     private var activeWebAuthSession: ASWebAuthenticationSession? = nil
     
     @Published var blockedUserIds: Set<UUID> = [] {
@@ -180,6 +188,16 @@ class SupabaseManager: ObservableObject {
     var isLoggedIn: Bool {
         sessionToken != nil
     }
+
+    var logtoDisplayName: String? {
+        #if canImport(Logto) && canImport(LogtoClient)
+        if let claimsName = try? logtoClient?.getIdTokenClaims().name,
+           !claimsName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return claimsName
+        }
+        #endif
+        return currentUser?.resolvedName
+    }
     
     // MARK: - Device Hash Persistence Logic
     var deviceHash: String {
@@ -192,6 +210,18 @@ class SupabaseManager: ObservableObject {
     }
     
     private init() {
+        #if canImport(Logto) && canImport(LogtoClient)
+        if let config = try? LogtoConfig(
+            endpoint: "https://lz8zq0.logto.app/",
+            appId: "hpfvd713gykmase1zikrz",
+            scopes: [UserScope.email.rawValue, UserScope.profile.rawValue]
+        ) {
+            self.logtoClient = LogtoClient(useConfig: config)
+        } else {
+            self.logtoClient = nil
+        }
+        #endif
+
         // 0. Cargar lista de usuarios bloqueados (UGC Guideline 1.2)
         if let savedBlocked = UserDefaults.standard.stringArray(forKey: "forkar_blocked_user_ids") {
             self.blockedUserIds = Set(savedBlocked.compactMap { UUID(uuidString: $0) })
@@ -429,8 +459,11 @@ class SupabaseManager: ObservableObject {
     
     func logout() {
         Task {
-            // Desvincular el hash del dispositivo al cerrar sesión
+            // Desvincular el hash del dispositivo y limpiar credenciales de Logto SDK sin abrir navegador
             await unbindDeviceHash()
+            #if canImport(Logto) && canImport(LogtoClient)
+            _ = await self.logtoClient?.clearCredentials()
+            #endif
         }
         DispatchQueue.main.async {
             self.currentUser = nil
@@ -440,6 +473,65 @@ class SupabaseManager: ObservableObject {
             ForkarKeychainHelper.delete(account: "logto_id_token")
             UserDefaults.standard.removeObject(forKey: "supabase_session_token")
             UserDefaults.standard.removeObject(forKey: "supabase_current_user")
+        }
+    }
+
+    @MainActor
+    func signOutFromCSID() async {
+        let idTokenHint = ForkarKeychainHelper.read(account: "logto_id_token")
+        let hadKeychainLogto = (idTokenHint?.isEmpty == false) || (ForkarKeychainHelper.read(account: "logto_refresh_token")?.isEmpty == false)
+
+        await unbindDeviceHash()
+
+        #if canImport(Logto) && canImport(LogtoClient) && os(iOS)
+        if let client = logtoClient, client.isAuthenticated {
+            _ = await client.signOut(postLogoutRedirectUri: logtoPostLogoutURI)
+        } else if hadKeychainLogto {
+            await performFederatedBrowserSignOut(idTokenHint: idTokenHint)
+        }
+        #else
+        #if canImport(Logto) && canImport(LogtoClient)
+        _ = await logtoClient?.clearCredentials()
+        #endif
+        if hadKeychainLogto {
+            await performFederatedBrowserSignOut(idTokenHint: idTokenHint)
+        }
+        #endif
+
+        self.currentUser = nil
+        self.sessionToken = nil
+        ForkarKeychainHelper.delete(account: "supabase_session_token")
+        ForkarKeychainHelper.delete(account: "logto_refresh_token")
+        ForkarKeychainHelper.delete(account: "logto_id_token")
+        UserDefaults.standard.removeObject(forKey: "supabase_session_token")
+        UserDefaults.standard.removeObject(forKey: "supabase_current_user")
+    }
+
+    @MainActor
+    private func performFederatedBrowserSignOut(idTokenHint: String?) async {
+        var components = URLComponents(string: "\(logtoEndpoint)/oidc/session/end")
+        var items: [URLQueryItem] = [
+            URLQueryItem(name: "client_id", value: logtoAppId),
+            URLQueryItem(name: "post_logout_redirect_uri", value: logtoPostLogoutURI)
+        ]
+        if let hint = idTokenHint, !hint.isEmpty {
+            items.append(URLQueryItem(name: "id_token_hint", value: hint))
+        }
+        components?.queryItems = items
+        guard let endURL = components?.url else { return }
+
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            let session = ASWebAuthenticationSession(url: endURL, callbackURLScheme: "forkar") { [weak self] _, _ in
+                self?.activeWebAuthSession = nil
+                continuation.resume()
+            }
+            session.presentationContextProvider = PresentationAnchorProvider.shared
+            session.prefersEphemeralWebBrowserSession = false
+            self.activeWebAuthSession = session
+            if !session.start() {
+                self.activeWebAuthSession = nil
+                continuation.resume()
+            }
         }
     }
 
@@ -492,7 +584,10 @@ class SupabaseManager: ObservableObject {
         let logoutReq = makeRequest(path: "/auth/v1/logout", method: "POST")
         _ = try? await URLSession.shared.data(for: logoutReq)
 
-        // 5. Purgar credenciales seguras (Keychain), caché local y rotar el Device Hash
+        // 5. Purgar credenciales seguras (Keychain + Logto SDK), caché local y rotar el Device Hash
+        #if canImport(Logto) && canImport(LogtoClient)
+        _ = await logtoClient?.clearCredentials()
+        #endif
         ForkarKeychainHelper.delete(account: "supabase_session_token")
         ForkarKeychainHelper.delete(account: "logto_refresh_token")
         ForkarKeychainHelper.delete(account: "logto_id_token")
@@ -819,7 +914,56 @@ class SupabaseManager: ObservableObject {
     }
 
     @MainActor
-    func signInWithLogto(directSignIn: String? = nil, firstScreen: String? = nil, loginHint: String? = nil) async throws {
+    func signInWithLogto(
+        directSignIn: String? = nil,
+        firstScreen: String? = nil,
+        identifier: String? = nil,
+        loginHint: String? = nil
+    ) async throws {
+        let cleanHint: String? = {
+            guard let trimmed = loginHint?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
+                return nil
+            }
+            return trimmed
+        }()
+
+        #if canImport(Logto) && canImport(LogtoClient) && os(iOS)
+        if let client = logtoClient {
+            var extraParams: [String: String] = [
+                "confirm_redirect_policy": "password"
+            ]
+            if let screen = firstScreen, !screen.isEmpty {
+                extraParams["first_screen"] = screen
+            }
+            if let ident = identifier, !ident.isEmpty {
+                extraParams["identifier"] = ident
+            }
+
+            var directOptions: LogtoCore.DirectSignInOptions? = nil
+            if let direct = directSignIn, direct.hasPrefix("social:") {
+                let target = String(direct.dropFirst("social:".count))
+                if !target.isEmpty {
+                    directOptions = LogtoCore.DirectSignInOptions(method: .social, target: target)
+                }
+            }
+
+            try await client.signInWithBrowser(
+                redirectUri: logtoRedirectURI,
+                loginHint: cleanHint,
+                directSignIn: directOptions,
+                extraParams: extraParams
+            )
+
+            let sdkAccessToken = try? await client.getAccessToken(for: nil)
+            try await completeLogtoBridgeExchange(
+                idToken: client.idToken,
+                accessToken: sdkAccessToken,
+                refreshToken: client.refreshToken
+            )
+            return
+        }
+        #endif
+
         let codeVerifier = Self.base64URLEncode(Self.randomSecureBytes(count: 32))
         let challengeDigest = SHA256.hash(data: Data(codeVerifier.utf8))
         let codeChallenge = Self.base64URLEncode(Data(challengeDigest))
@@ -834,7 +978,8 @@ class SupabaseManager: ObservableObject {
             URLQueryItem(name: "code_challenge", value: codeChallenge),
             URLQueryItem(name: "code_challenge_method", value: "S256"),
             URLQueryItem(name: "state", value: expectedState),
-            URLQueryItem(name: "prompt", value: "consent")
+            URLQueryItem(name: "prompt", value: "consent"),
+            URLQueryItem(name: "confirm_redirect_policy", value: "password")
         ]
         if let direct = directSignIn, !direct.isEmpty {
             queryItems.append(URLQueryItem(name: "direct_sign_in", value: direct))
@@ -842,7 +987,10 @@ class SupabaseManager: ObservableObject {
         if let screen = firstScreen, !screen.isEmpty {
             queryItems.append(URLQueryItem(name: "first_screen", value: screen))
         }
-        if let hint = loginHint?.trimmingCharacters(in: .whitespacesAndNewlines), !hint.isEmpty {
+        if let ident = identifier, !ident.isEmpty {
+            queryItems.append(URLQueryItem(name: "identifier", value: ident))
+        }
+        if let hint = cleanHint {
             queryItems.append(URLQueryItem(name: "login_hint", value: hint))
         }
         authComponents.queryItems = queryItems
@@ -969,6 +1117,22 @@ class SupabaseManager: ObservableObject {
     }
 
     func refreshLogtoSessionIfNeeded() async -> Bool {
+        #if canImport(Logto) && canImport(LogtoClient)
+        if let client = logtoClient, client.isAuthenticated {
+            do {
+                let freshAccessToken = try await client.getAccessToken(for: nil)
+                try await completeLogtoBridgeExchange(
+                    idToken: client.idToken,
+                    accessToken: freshAccessToken,
+                    refreshToken: client.refreshToken
+                )
+                return true
+            } catch {
+                // Fall through to Keychain refresh fallback if needed
+            }
+        }
+        #endif
+
         guard let storedRefresh = ForkarKeychainHelper.read(account: "logto_refresh_token"), !storedRefresh.isEmpty else {
             return false
         }
@@ -1003,26 +1167,29 @@ class SupabaseManager: ObservableObject {
     }
 
     @MainActor
-    func signInWithOAuth(provider: String) async throws {
+    func signInWithOAuth(provider: String, loginHint: String? = nil) async throws {
         let normalized = provider.lowercased()
         switch normalized {
         case "logto", "csid":
-            try await signInWithLogto()
+            try await signInWithLogto(loginHint: loginHint)
             return
         case "register":
-            try await signInWithLogto(firstScreen: "register")
+            try await signInWithLogto(firstScreen: "register", loginHint: loginHint)
+            return
+        case "reset_password", "forgot":
+            try await signInWithLogto(firstScreen: "reset_password", identifier: "email", loginHint: loginHint)
             return
         case "apple":
-            try await signInWithLogto(directSignIn: "social:apple")
+            try await signInWithLogto(directSignIn: "social:apple", loginHint: loginHint)
             return
         case "google":
-            try await signInWithLogto(directSignIn: "social:google")
+            try await signInWithLogto(directSignIn: "social:google", loginHint: loginHint)
             return
         case "github":
-            try await signInWithLogto(directSignIn: "social:github")
+            try await signInWithLogto(directSignIn: "social:github", loginHint: loginHint)
             return
         case "azure", "microsoft":
-            try await signInWithLogto(directSignIn: "social:azuread")
+            try await signInWithLogto(directSignIn: "social:azuread", loginHint: loginHint)
             return
         default:
             break

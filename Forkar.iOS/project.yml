@@ -4,10 +4,19 @@ options:
   deploymentTarget:
     iOS: "17.0"
     watchOS: "10.0"
+packages:
+  LogtoSDK:
+    url: https://github.com/logto-io/swift.git
+    from: 2.0.0
 targets:
   Forkar:
     type: application
     platform: iOS
+    dependencies:
+      - package: LogtoSDK
+        product: Logto
+      - package: LogtoSDK
+        product: LogtoClient
     sources:
       - path: .
         includes:
