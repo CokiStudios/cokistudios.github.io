@@ -736,12 +736,24 @@ async function logoutCoki(options = {}) {
         console.error('Error logout:', error);
     }
 
-    const shouldFederateSignOut = options.federated === true || (isQaEnvironment() && options.federated !== false);
+    const shouldFederateSignOut = options.federated !== false;
     if (shouldFederateSignOut && hadLogtoSession && typeof window !== 'undefined') {
+        const knownLogoutOrigins = new Set([
+            'https://cokistudios.com',
+            'https://www.cokistudios.com',
+            'https://qa.cokistudios.com',
+            'https://forkar.cokistudios.com',
+            'https://developer.cokistudios.com',
+            'https://cokistudios.github.io',
+            'http://localhost:8787',
+            'http://localhost:8080'
+        ]);
         const endParams = new URLSearchParams({
-            client_id: LOGTO_CONFIG.appId,
-            post_logout_redirect_uri: `${window.location.origin}/`
+            client_id: LOGTO_CONFIG.appId
         });
+        if (knownLogoutOrigins.has(window.location.origin)) {
+            endParams.set('post_logout_redirect_uri', `${window.location.origin}/`);
+        }
         if (idTokenHint) endParams.set('id_token_hint', idTokenHint);
         window.location.assign(`${LOGTO_CONFIG.endSessionEndpoint}?${endParams.toString()}`);
         await new Promise((resolve) => setTimeout(resolve, 1500));
